@@ -141,6 +141,21 @@ class RevocationConfig(BaseModel):
     stale_after_intervals: int = Field(4, ge=2, le=100)
 
 
+class ToolPolicyConfig(BaseModel):
+    """MCP Gate's tool approvals and tool access rules on /mcp (``auth.tool_policy``).
+
+    When enabled, only tools an admin approved in the MCP Gate console are listed and callable,
+    the server's access rules apply to each token, and a call that lacks a scope gets an HTTP 403
+    step-up challenge. Read from MCP Gate with the revocation feed's client (auth.revocation
+    client_id / client_secret). See docs/auth.md -> "Tool approvals and access rules".
+    """
+    enabled: bool = False
+    poll_interval_sec: float = Field(15, ge=5, le=3600)
+    # "closed": until the first approved list arrives (no answer and no cache), every tool is
+    # hidden; "open": every tool is listed until then.
+    fail_mode: Literal["open", "closed"] = "closed"
+
+
 class AuthConfig(BaseModel):
     """Bearer-token verification against an OAuth 2.1 authorization server (MCP Gate).
 
@@ -174,6 +189,8 @@ class AuthConfig(BaseModel):
     console: ConsoleAuthConfig = Field(default_factory=ConsoleAuthConfig)
     # MCP Gate revocation feed (off by default; needs a resource-server client).
     revocation: RevocationConfig = Field(default_factory=RevocationConfig)
+    # MCP Gate tool approvals and access rules (off by default; uses the revocation client).
+    tool_policy: ToolPolicyConfig = Field(default_factory=ToolPolicyConfig)
 
 
 class LoggingConfig(BaseModel):

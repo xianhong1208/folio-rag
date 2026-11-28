@@ -41,7 +41,8 @@ from src.backup.archive import (DUMP_NAME, FORMAT, FORMAT_VERSION, STORAGE_PREFI
 JOB_STALE_AFTER = timedelta(minutes=15)
 ACTIVE_JOB_STATUSES = ("pending", "running")
 # Files a fresh Folio writes under storage/ on its own; they do not make storage/ "in use".
-STORAGE_HOUSEKEEPING = {".console_session_secret", ".console_ended_sessions", ".folio-work"}
+STORAGE_HOUSEKEEPING = {".console_session_secret", ".console_ended_sessions", ".folio-work",
+                        ".mcp_gate_policy.json"}
 _LOCK_NAME = ".folio-backup.lock"
 _MAX_LISTED = 100
 

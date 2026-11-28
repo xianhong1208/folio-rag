@@ -1,4 +1,4 @@
-# Authentication, folder ownership and revocation
+# Authentication, folder ownership, revocation and tool approvals
 
 [繁體中文](auth.zh-TW.md)
 
@@ -45,3 +45,24 @@ The first poll fetches the whole list; later polls ask only for revocations sinc
    ```
    (`config/auth.yaml` reads these three variables; `.env.example` lists them.)
 4. **Check it.** The startup log says `MCP Gate revocation feed: ENABLED …`; `curl -s localhost:5039/health/detailed | jq .checks.revocation` shows a recent `last_success`. Revoke a test PAT in MCP Gate; within `poll_interval_sec` a request with it gets 401. A `HTTP 401: invalid_client` in `last_error` means wrong credentials; `HTTP 403: unauthorized_client` means the client is not bound to a server.
+
+## Tool approvals and access rules
+
+*Needs MCP Gate 1.6. Off by default.* With `auth.tool_policy` on, Folio enforces on `/mcp` what an admin sets in the MCP Gate console for the Folio service: only **approved** tool definitions are listed and callable, the service's **access rules** (deny, or "only these tools", for a personal access token, an OAuth client, a user or a group) apply to each token, and a call to a tool that needs a scope the token lacks gets **HTTP 403** `insufficient_scope` (a step-up challenge: clients that support it ask the user for the scope and retry; the others show a message naming the scope). It is MCP Gate's own middleware (`MCPGateToolPinning` and `MCPGateScopeGate` from MCP Gate's `examples/mcp_gate_hooks.py`, vendored unchanged in `src/fastmcp_tools/mcp_gate_hooks.py`); MCP Gate's [Tool approvals on the server](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#tool-approvals-on-the-server), [Tool access rules](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#tool-access-rules) and [Step-up](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#step-up) describe the behaviour in full.
+
+| Setting | Default | Purpose |
+|---------|---------|---------|
+| `auth.tool_policy.enabled` | `false` (`FOLIO_TOOL_POLICY_ENABLED`) | Turn it on. Off = nothing is polled and every tool is listed to every token, as before. |
+| `auth.tool_policy.poll_interval_sec` | `15` | How often `POST /oauth/policy` is read (5–3600): an approval or a rule takes effect within about this long. |
+| `auth.tool_policy.fail_mode` | `closed` | Until a first policy arrives (MCP Gate unreachable at startup and no cache): `closed` hides every tool, `open` lists them all. |
+
+It reads the policy with the **revocation feed's client** (`auth.revocation.client_id` / `client_secret`, the resource-server client bound to Folio, see [Token revocation](#token-revocation)); MCP Gate serves the policy to that same client, so nothing new is registered. Turning it on without those credentials, or with a literal secret, stops the server at startup. The last policy received is kept in `storage/.mcp_gate_policy.json` (mode 600; approved hashes and rules, no secret), so a restart while MCP Gate is down keeps enforcing it. Startup logs `MCP Gate tool approvals and access rules: ENABLED …`, and `GET /health/detailed` shows `checks.tool_policy` (`state`: `feed`, `cache`, `open` or `closed`; `closed` reports `degraded`).
+
+**Folder tools are approved and ruled as one tool, `Folio.folder`.** Folio lists a `Folio_<folder>` tool for each of the caller's folders and puts the caller's own folder notes in its description (`folio_find` gets the caller's tags and metadata keys). Pinned as listed, every new folder would wait for an admin, the same tool would have a different hash for each person, and folder names and notes would be sent to MCP Gate. So Folio pins what its code defines: every folder tool counts as `Folio.folder` (the folder tool with the folder left out), and every other tool by its definition before any per-person text is added. One approval covers every folder, and an upgrade that changes the folder tool's parameters or text hides all folder tools until the new definition is approved. In MCP Gate, a rule or a bundle that names `Folio.folder` applies to every folder tool; which folders a person has is still decided by Folio (folders belong to the token's `sub`). MCP Gate's own requests (*Refresh from server*, the scanner, *Inspect as*) are shown exactly that list, so the console never records a folder name.
+
+**Setting it up:**
+
+1. Set up the [revocation feed](#token-revocation) client first (steps 1–2 there). The feed itself may stay off.
+2. Add `FOLIO_TOOL_POLICY_ENABLED=true` to `.env` and restart Folio.
+3. In MCP Gate, open the Folio service: *Tool approvals* reads *enforced by the server* and **Access rules enforced**, and the tools tab lists `folio_find` and `Folio.folder` as pending (Folio reports them on its first request). Approve them (*Approve all*); clients see the tools within one poll. Until then a client sees no tools.
+4. Optionally, on the *Access* tab, put tools into bundles (scopes) and add rules. A personal access token without the scope gets the 403 and a message to issue a new token with it.

@@ -132,6 +132,110 @@ def tool_name_for(prefix: str, folder_name: str) -> str:
     return name[:_TOOL_NAME_MAX]
 
 
+def build_folder_tool(folder_name: str, folder_description: Optional[str], tool_name: str,
+                      query_function: Callable):
+    """The FastMCP tool of one folder, as registered (before any per-caller description is added)."""
+    # Build the tool description (the interface doc the agent sees). Defaults are
+    # not baked in: they are read from the live config on every call.
+    desc_parts = [
+        f"**Search tool for the '{folder_name}' folder**",
+        "",
+    ]
+    if folder_description:
+        desc_parts.append(f"Folder purpose: {folder_description}")
+        desc_parts.append("")
+
+    desc_parts.extend([
+        "## Three modes (each has its own use; do not mix them up)",
+        "",
+        "### `mode=\"search\"` (default; the right choice almost every time)",
+        "Natural-language retrieval. Hits are auto-merged with sibling chunks of the same",
+        "section and expanded with neighbouring chunks of that section for context.",
+        "**Use when**:",
+        "- the user asks what something is, what a rule says, or whether X is mentioned",
+        "- you need an answer, a lead or a passage from this folder",
+        "- you do not know which file holds the answer",
+        "",
+        "### `mode=\"list\"` (table of contents)",
+        "Lists every file with its file_id, estimated_tokens and indexed_status.",
+        "**Use when**:",
+        "- the user asks which files the folder contains",
+        "- you need a file_id for a follow-up read (rare)",
+        "- do NOT call it just to look around before searching — search directly",
+        "",
+        "### `mode=\"read\"` (whole file; use sparingly)",
+        "Returns the text of one file, up to ~30000 tokens per call; a longer file comes",
+        "in pages (the response's next_offset is the offset of the next page).",
+        "**Only when**:",
+        "- the user explicitly asks for the complete content, a transcript or the whole document",
+        "- the user wants the whole file translated or summarised line by line",
+        "- the file is an audio transcript and the user wants the full conversation",
+        "",
+        "**Never use read**:",
+        "- to answer a specific question — use search",
+        "- for vague \"tell me more about this file\" requests — search for what matters",
+        "- because search results were weak — rephrase the query instead",
+        "- to browse — use list",
+        "",
+        "**Why**: one read puts up to ~30000 tokens into your context, mostly unrelated to",
+        "the question. search already merges and expands context and is usually enough.",
+        "",
+        "## Parameters",
+        "- `query` (str): required for mode=search; ignored by list/read",
+        "- `mode` (str): search / list / read, default search",
+        "- `file_id` (str): required for mode=read (from list or search results)",
+        f"- `top_k` (int, 1-{MAX_TOP_K}): mode=search, number of results; default: server setting",
+        "- `expand_context` (bool): mode=search, add neighbouring chunks; default: server setting",
+        "- `offset` (int): mode=read, chunk index to start from (next_offset of the previous page)",
+        "- `file_ids` (list): mode=search, search only these documents of this folder (the",
+        "  file_id values folio_find or mode=list returned; ids of other folders are ignored)",
+        "- `filters` (object): mode=search, only documents matching this filter (tags,",
+        "  metadata, file type, upload dates; the same object as folio_find's `filters`)",
+        "",
+        "To find documents across ALL folders first (by topic, tags or metadata), use",
+        "folio_find, then search inside the ones it returns here with file_ids.",
+        "",
+        "Response: JSON with mode, results, score_type (what score means: rerank =",
+        "relevance 0-1, rrf = rank fusion — compare scores only within one response),",
+        "low_relevance (true = nothing here matches the question well: say the folder",
+        "does not cover it rather than answering from weak passages) and _hint",
+        "(suggested next step).",
+    ])
+    description = "\n".join(desc_parts)
+
+    tool_func = _make_tool_func(folder_name, query_function)
+    tool_func.__name__ = tool_name
+    tool_func.__doc__ = f"Folio tool for folder '{folder_name}' (search / list / read modes)"
+
+    from fastmcp.tools import Tool
+
+    tool = Tool.from_function(
+        tool_func, name=tool_name, description=description, output_schema=None)
+    return _hide_parameters(tool, HIDDEN_PARAMETERS)
+
+
+# Stands in for the folder name in the folder-tool template (folder_tool_template).
+FOLDER_PLACEHOLDER = "{folder}"
+
+
+async def _template_query(**_kwargs):  # never called: the template is only hashed and listed
+    return []
+
+
+def folder_tool_template(prefix: Optional[str] = None):
+    """The folder tool with the folder left out: what every ``<prefix>_<folder>`` tool is pinned as
+    in MCP Gate (src/fastmcp_tools/tool_policy.py). Its name is ``<prefix>.folder``, which no folder
+    tool can have (tool_name_for joins with "_" and never keeps a dot); the folder's own name and
+    description are not part of it, so one approval covers every folder."""
+    pre = _slug(prefix or "") or configured_tool_prefix()
+    return build_folder_tool(FOLDER_PLACEHOLDER, None, folder_template_name(pre), _template_query)
+
+
+def folder_template_name(prefix: Optional[str] = None) -> str:
+    """``<prefix>.folder``: the name the folder tools share in MCP Gate (folder_tool_template)."""
+    return f"{_slug(prefix or '') or configured_tool_prefix()}.folder"
+
+
 class DynamicToolManager:
     """Singleton that manages per-folder MCP tool registration."""
 
@@ -240,85 +344,10 @@ class DynamicToolManager:
             )
             return True
 
-        # Build the tool description (the interface doc the agent sees). Defaults are
-        # not baked in: they are read from the live config on every call.
-        desc_parts = [
-            f"**Search tool for the '{folder_name}' folder**",
-            "",
-        ]
-        if folder_description:
-            desc_parts.append(f"Folder purpose: {folder_description}")
-            desc_parts.append("")
+        tool = build_folder_tool(folder_name, folder_description, tool_name, query_function)
+        self._mcp.add_tool(tool)
 
-        desc_parts.extend([
-            "## Three modes (each has its own use; do not mix them up)",
-            "",
-            "### `mode=\"search\"` (default; the right choice almost every time)",
-            "Natural-language retrieval. Hits are auto-merged with sibling chunks of the same",
-            "section and expanded with neighbouring chunks of that section for context.",
-            "**Use when**:",
-            "- the user asks what something is, what a rule says, or whether X is mentioned",
-            "- you need an answer, a lead or a passage from this folder",
-            "- you do not know which file holds the answer",
-            "",
-            "### `mode=\"list\"` (table of contents)",
-            "Lists every file with its file_id, estimated_tokens and indexed_status.",
-            "**Use when**:",
-            "- the user asks which files the folder contains",
-            "- you need a file_id for a follow-up read (rare)",
-            "- do NOT call it just to look around before searching — search directly",
-            "",
-            "### `mode=\"read\"` (whole file; use sparingly)",
-            "Returns the text of one file, up to ~30000 tokens per call; a longer file comes",
-            "in pages (the response's next_offset is the offset of the next page).",
-            "**Only when**:",
-            "- the user explicitly asks for the complete content, a transcript or the whole document",
-            "- the user wants the whole file translated or summarised line by line",
-            "- the file is an audio transcript and the user wants the full conversation",
-            "",
-            "**Never use read**:",
-            "- to answer a specific question — use search",
-            "- for vague \"tell me more about this file\" requests — search for what matters",
-            "- because search results were weak — rephrase the query instead",
-            "- to browse — use list",
-            "",
-            "**Why**: one read puts up to ~30000 tokens into your context, mostly unrelated to",
-            "the question. search already merges and expands context and is usually enough.",
-            "",
-            "## Parameters",
-            "- `query` (str): required for mode=search; ignored by list/read",
-            "- `mode` (str): search / list / read, default search",
-            "- `file_id` (str): required for mode=read (from list or search results)",
-            f"- `top_k` (int, 1-{MAX_TOP_K}): mode=search, number of results; default: server setting",
-            "- `expand_context` (bool): mode=search, add neighbouring chunks; default: server setting",
-            "- `offset` (int): mode=read, chunk index to start from (next_offset of the previous page)",
-            "- `file_ids` (list): mode=search, search only these documents of this folder (the",
-            "  file_id values folio_find or mode=list returned; ids of other folders are ignored)",
-            "- `filters` (object): mode=search, only documents matching this filter (tags,",
-            "  metadata, file type, upload dates; the same object as folio_find's `filters`)",
-            "",
-            "To find documents across ALL folders first (by topic, tags or metadata), use",
-            "folio_find, then search inside the ones it returns here with file_ids.",
-            "",
-            "Response: JSON with mode, results, score_type (what score means: rerank =",
-            "relevance 0-1, rrf = rank fusion — compare scores only within one response),",
-            "low_relevance (true = nothing here matches the question well: say the folder",
-            "does not cover it rather than answering from weak passages) and _hint",
-            "(suggested next step).",
-        ])
-        description = "\n".join(desc_parts)
-
-        tool_func = _make_tool_func(folder_name, query_function)
-        tool_func.__name__ = tool_name
-        tool_func.__doc__ = f"Folio tool for folder '{folder_name}' (search / list / read modes)"
-
-        from fastmcp.tools import Tool
-
-        tool = Tool.from_function(
-            tool_func, name=tool_name, description=description, output_schema=None)
-        self._mcp.add_tool(_hide_parameters(tool, HIDDEN_PARAMETERS))
-
-        self._registered_tools[tool_name] = tool_func
+        self._registered_tools[tool_name] = tool.fn  # the folder's tool function
         self._token_folder_to_tool[token_folder_key] = tool_name
         self._tool_to_folder[tool_name] = folder_name
         DynamicToolManager._registry_version += 1  # bust external caches

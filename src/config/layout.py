@@ -70,6 +70,7 @@ ENV_SETTINGS: Dict[str, EnvSetting] = {
     "auth.revocation.enabled": EnvSetting("FOLIO_REVOCATION_ENABLED", "false"),
     "auth.revocation.client_id": EnvSetting("FOLIO_REVOCATION_CLIENT_ID", ""),
     "auth.revocation.client_secret": EnvSetting("FOLIO_REVOCATION_CLIENT_SECRET", ""),
+    "auth.tool_policy.enabled": EnvSetting("FOLIO_TOOL_POLICY_ENABLED", "false"),
     "rag.embedding.base_url": EnvSetting("EMBEDDING_BASE_URL", "http://localhost:7075/v1", True),
     "rag.embedding.api_key": EnvSetting("EMBEDDING_API_KEY", "not-needed", True),
     "rag.llm.base_url": EnvSetting("LLM_BASE_URL", "http://localhost:5052/v1", True),
