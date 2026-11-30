@@ -20,3 +20,12 @@ auth:
     poll_interval_sec: 30                      # a revocation takes effect within about this long
     fail_mode: "open"                          # open | closed (reject all tokens when the feed is stale)
     stale_after_intervals: 4                   # "stale" = no successful poll for 4 x poll_interval_sec
+  # MCP Gate tool approvals and access rules (MCP Gate 1.6+): only tools an admin approved in
+  # the MCP Gate console are listed and callable on /mcp, the server's access rules apply to each
+  # token, and a call that lacks a scope gets an HTTP 403 step-up challenge. Read with the
+  # revocation feed's client above (docs/auth.md -> "Tool approvals and access rules").
+  # Every folder tool is approved and ruled as one tool, Folio.folder.
+  tool_policy:
+    enabled: "${FOLIO_TOOL_POLICY_ENABLED:-false}"
+    poll_interval_sec: 15                      # an approval or a rule takes effect within about this long
+    fail_mode: "closed"                        # closed: hide every tool until a policy arrives | open: list them

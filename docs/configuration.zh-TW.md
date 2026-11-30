@@ -8,7 +8,7 @@
 | 檔案 | 內容 |
 |---|---|
 | `config/database.yaml` | `database`:連線、連線池、資料保留天數、備份 |
-| `config/auth.yaml` | `auth`:MCP Gate 的 issuer 與 audience、scope、主控台登入、revocation feed |
+| `config/auth.yaml` | `auth`:MCP Gate 的 issuer 與 audience、scope、主控台登入、revocation feed、工具核准 |
 | `config/models.yaml` | `rag.profile`,以及各模型跑在哪:`rag.embedding`、`rag.llm`、`rag.contextual_llm`、`rag.rerank`、`rag.asr`、`rag.parsing` |
 | `config/mcp.yaml` | `app.tool_prefix`、`auth.dynamic_tools`(每個資料夾一個工具)、`modules.enabled` |
 | `config/retrieval.yaml` | `rag.indexing`、`rag.chunking`、`rag.contextual_retrieval`、`rag.vector_store`、`rag.retrieval`(含 `segmenter`) |
@@ -32,6 +32,7 @@
 | `FOLIO_AUDIENCE` | `auth.audience` | `http://127.0.0.1:5039/mcp` |
 | `MCP_GATE_INTERNAL_URL` | `auth.internal_url`：issuer 位址在這裡連不到時，Folio 改從這個位址抓 MCP Gate 的金鑰與撤銷清單（Docker Compose：`http://mcp-gate:4568`）；權杖仍拿 `auth.issuer` 比對 | 空(= issuer) |
 | `FOLIO_REVOCATION_ENABLED`、`FOLIO_REVOCATION_CLIENT_ID`、`FOLIO_REVOCATION_CLIENT_SECRET` | `auth.revocation.*` | `false`、空、空 |
+| `FOLIO_TOOL_POLICY_ENABLED` | `auth.tool_policy.enabled` | `false` |
 | `EMBEDDING_BASE_URL`、`EMBEDDING_API_KEY` | `rag.embedding.*` | `http://localhost:7075/v1`、`not-needed` |
 | `LLM_BASE_URL`、`LLM_API_KEY` | `rag.llm.*` | `http://localhost:5052/v1`、`not-needed` |
 | `CONTEXTUAL_LLM_BASE_URL`、`CONTEXTUAL_LLM_API_KEY` | `rag.contextual_llm.*`(在 `models.yaml` 中預設註解掉) | 空(沿用 `rag.llm`) |
@@ -64,6 +65,7 @@ Docker 映像檔自己的 `models.yaml` 還會讀幾個變數（模型名稱、�
 | `auth.console.secure_cookie` | `auto` | Cookie 的 `Secure` 旗標:`auto` = 只在 https 時加上;放在 TLS 終結的 proxy 後面時設 `true`。 |
 | `auth.console.admin_scope` | `rag:admin` | 解鎖主控台全域設定的 scope。 |
 | `auth.revocation.*` | 停用 | MCP Gate revocation feed,讓被撤銷的 token 在到期前就失效——見 [Token 撤銷](auth.zh-TW.md#token-撤銷)。 |
+| `auth.tool_policy.*` | 停用 | 在 `/mcp` 執行 MCP Gate 的工具核准與存取規則(使用撤銷 feed 的 client)——見 [工具核准與存取規則](auth.zh-TW.md#工具核准與存取規則)。 |
 | `rag.embedding.{model,dimension}`、`EMBEDDING_BASE_URL` | `intfloat/multilingual-e5-large`、`1024`、`:7075/v1` | embedding 模型;`dimension` **必須**等於模型實際輸出維度。 |
 | `rag.llm.model`、`LLM_BASE_URL` | `openai/gpt-oss-120b`、`:5052/v1` | 主要的 LLM:回答(Search Playground)、評估,以及 contextual 前綴(除非 `rag.contextual_llm` 另外指定)。 |
 | `rag.contextual_llm` | 未設定(沿用 `rag.llm`) | 只用來寫 contextual 前綴的選用模型。它每個 chunk 只寫一句簡短的上下文,用小而快的模型就夠了;而且每個 chunk 都要跑一次,換成小模型能省下大量索引時間與費用。未設定的欄位沿用 `rag.llm`。 |

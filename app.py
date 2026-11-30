@@ -83,7 +83,11 @@ def create_app(config: BaseModel, transport: str) -> FastAPI:
         )
         api_logger.info("Using standard FastMCP")
 
-    mcp_app = mcp.http_app(transport=transport)
+    # MCP Gate tool approvals and access rules (auth.tool_policy, off by default): a FastMCP
+    # middleware on mcp plus the step-up gate in front of its HTTP handler. Nothing is added when off.
+    from src.fastmcp_tools.tool_policy import install_tool_policy, tool_policy_settings_from_config
+    step_up = install_tool_policy(mcp, tool_policy_settings_from_config(config))
+    mcp_app = mcp.http_app(transport=transport, middleware=step_up) if step_up else mcp.http_app(transport=transport)
 
     # Wrap (not replace) MCP's own lifespan: the watchdog needs a running event
     # loop to spawn its background task, and restart cleanup must run at startup.
@@ -125,8 +129,10 @@ def create_app(config: BaseModel, transport: str) -> FastAPI:
             except Exception as e:
                 api_logger.warning(f"Startup backup schedule failed (continuing): {e}")
             try:
-                # MCP Gate revocation-feed poller (no-op unless auth.revocation.enabled).
-                async with revocation_lifespan():
+                # MCP Gate revocation-feed poller (no-op unless auth.revocation.enabled) and the
+                # tool-policy poller's shutdown (no-op unless auth.tool_policy.enabled).
+                from src.fastmcp_tools.tool_policy import tool_policy_lifespan
+                async with revocation_lifespan(), tool_policy_lifespan():
                     yield
             finally:
                 if retention_task is not None:
