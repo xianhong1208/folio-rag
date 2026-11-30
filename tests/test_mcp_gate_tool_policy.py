@@ -183,8 +183,8 @@ def env(tmp_path, monkeypatch):
     DynamicToolManager._instance = None
     manager = DynamicToolManager.initialize(mcp)
     monkeypatch.setattr(DynamicToolManager, "_registered_tools", {})
-    for folder, purpose in (("docs", "the first person's folder"), ("manuals", None)):
-        tool = build_folder_tool(folder, purpose, f"Folio_{folder}", _query)
+    for folder in ("docs", "manuals"):
+        tool = build_folder_tool(folder, f"Folio_{folder}", _query)
         mcp.add_tool(tool)
         manager._registered_tools[tool.name] = tool.fn
     FT.register_find_tool(mcp)
@@ -252,7 +252,7 @@ async def test_unapproved_folder_template_hides_and_refuses_every_folder_tool(en
 
 async def test_a_changed_folder_tool_definition_is_hidden_until_approved(env, monkeypatch):
     await _approve_all(env)
-    changed = build_folder_tool("{folder}", None, "Folio.folder", _query).model_copy(
+    changed = build_folder_tool("{folder}", "Folio.folder", _query).model_copy(
         update={"description": "a new description shipped by an upgrade"})
     monkeypatch.setattr(env.pinning, "_template", changed)
     assert await _names(env) == [env.find]

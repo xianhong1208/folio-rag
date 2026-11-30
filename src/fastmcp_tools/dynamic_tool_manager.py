@@ -132,19 +132,18 @@ def tool_name_for(prefix: str, folder_name: str) -> str:
     return name[:_TOOL_NAME_MAX]
 
 
-def build_folder_tool(folder_name: str, folder_description: Optional[str], tool_name: str,
-                      query_function: Callable):
-    """The FastMCP tool of one folder, as registered (before any per-caller description is added)."""
-    # Build the tool description (the interface doc the agent sees). Defaults are
-    # not baked in: they are read from the live config on every call.
+def build_folder_tool(folder_name: str, tool_name: str, query_function: Callable):
+    """The FastMCP tool of one folder, as registered.
+
+    One tool serves every person who has a folder of this name, so it holds nothing of any one
+    person: the folder's own description is added per caller when tools are listed
+    (AuthFilteredFastMCP._apply_token_filter). Defaults are not baked in either: they are read
+    from the live config on every call.
+    """
     desc_parts = [
         f"**Search tool for the '{folder_name}' folder**",
         "",
     ]
-    if folder_description:
-        desc_parts.append(f"Folder purpose: {folder_description}")
-        desc_parts.append("")
-
     desc_parts.extend([
         "## Three modes (each has its own use; do not mix them up)",
         "",
@@ -214,6 +213,17 @@ def build_folder_tool(folder_name: str, folder_description: Optional[str], tool_
     return _hide_parameters(tool, HIDDEN_PARAMETERS)
 
 
+def describe_for_caller(description: str, folder_description: Optional[str]) -> str:
+    """A folder tool's description as one caller sees it: their own description of the folder as
+    "Folder purpose" under the title and as "Folder notes" at the end (the layout Folio has always
+    listed). Applied per caller when tools are listed, never to the registered tool."""
+    if not folder_description:
+        return description
+    title, sep, rest = description.partition("\n\n")
+    body = f"{title}\n\nFolder purpose: {folder_description}\n\n{rest}" if sep else description
+    return f"{body}\n\nFolder notes: {folder_description}"
+
+
 # Stands in for the folder name in the folder-tool template (folder_tool_template).
 FOLDER_PLACEHOLDER = "{folder}"
 
@@ -228,7 +238,7 @@ def folder_tool_template(prefix: Optional[str] = None):
     tool can have (tool_name_for joins with "_" and never keeps a dot); the folder's own name and
     description are not part of it, so one approval covers every folder."""
     pre = _slug(prefix or "") or configured_tool_prefix()
-    return build_folder_tool(FOLDER_PLACEHOLDER, None, folder_template_name(pre), _template_query)
+    return build_folder_tool(FOLDER_PLACEHOLDER, folder_template_name(pre), _template_query)
 
 
 def folder_template_name(prefix: Optional[str] = None) -> str:
@@ -302,8 +312,10 @@ class DynamicToolManager:
                 query, file_id, top_k, similarity_cutoff, expand_context, offset);
                 top_k / expand_context / offset arrive as None when the caller
                 left them out.
-            folder_description: Description written into the tool description to
-                guide the agent.
+            folder_description: This token's own description of the folder. It is kept per
+                token and added to the description only in that token's tool list; the
+                registered tool (shared by every token with a same-named folder) never
+                carries it.
             user_token: Token (required) — used for ACL filtering (only this token
                 can see the tool).
 
@@ -327,7 +339,11 @@ class DynamicToolManager:
         token_folder_key = f"{user_token}:{folder_name}"
 
         if folder_description:
-            self._token_folder_descriptions[token_folder_key] = folder_description
+            if self._token_folder_descriptions.get(token_folder_key) != folder_description:
+                self._token_folder_descriptions[token_folder_key] = folder_description
+                DynamicToolManager._registry_version += 1  # cached tool lists show the new text
+        elif self._token_folder_descriptions.pop(token_folder_key, None) is not None:
+            DynamicToolManager._registry_version += 1
 
         if token_folder_key in self._token_folder_to_tool:
             return True  # already registered
@@ -344,7 +360,7 @@ class DynamicToolManager:
             )
             return True
 
-        tool = build_folder_tool(folder_name, folder_description, tool_name, query_function)
+        tool = build_folder_tool(folder_name, tool_name, query_function)
         self._mcp.add_tool(tool)
 
         self._registered_tools[tool_name] = tool.fn  # the folder's tool function

@@ -135,7 +135,10 @@ the console session with its CSRF header. Only your own folders are ever searche
 ## MCP tools
 
 Every caller sees **`folio_find`**; each folder adds its own **`Folio_<folder>`** tool (only the
-caller's folders are listed).
+caller's folders are listed). The folder's description, when it has one, is added to that tool's
+description in the caller's own list (`Folder purpose: …` under the title, `Folder notes: …` at
+the end); people with a folder of the same name share the tool, and each sees only their own
+description.
 
 **`folio_find(query?, filters?, folders?, limit?, offset?)`** finds documents across all of the
 caller's folders, so an agent can find *which* documents first and then search *inside* them

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.fastmcp_tools.dynamic_tool_manager import DynamicToolManager, tool_name_for
+from src.fastmcp_tools.dynamic_tool_manager import DynamicToolManager, describe_for_caller, tool_name_for
 
 _VALID = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
@@ -93,7 +93,10 @@ def test_tool_description_is_english(manager):
                                      user_token="jti-a")
     desc = manager._mcp.add_tool.call_args.args[0].description
     assert not re.search(r"[一-鿿]", desc), desc
-    assert "mode" in desc and "Specs" in desc
+    # the folder's own description is added per caller when tools are listed, not registered
+    assert "mode" in desc and "Specs" not in desc
+    listed = describe_for_caller(desc, "Specs")
+    assert not re.search(r"[一-鿿]", listed) and "Folder purpose: Specs" in listed
 
 
 def test_default_prefix_is_folio(manager):
