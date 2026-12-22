@@ -1,3 +1,5 @@
 # Known vulnerabilities the dependency audit accepts, one advisory ID per line,
 # each with the reason it does not apply. Re-check when the pin that keeps the
 # package back is lifted, and remove the line then.
+CVE-2026-145808 transformers < 5.25.0: the model pin of the `transformers serve` command can be bypassed. Folio never runs `transformers serve`; it loads models in-process. 5.25.0 needs huggingface-hub 2.x, a separate upgrade.
+CVE-2026-137940 pillow <= 13.0.0 (no fix released): ImageMath integer divide/modulo of INT32_MIN by -1 crashes. Folio only opens images and converts them for the vision model; it never calls ImageMath. Remove when a fixed pillow is out.
