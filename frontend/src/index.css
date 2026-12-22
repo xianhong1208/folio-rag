@@ -1402,3 +1402,5 @@ body:has(.savebar) .toast-wrap { bottom: auto; top: 76px; }
   .cv-doc, .cv-list { padding: 12px 12px 24px; }
   .cv-found { top: -12px; margin: -12px -12px 10px; padding: 8px 12px; }
 }
+.cv-current { display: none; }
+@media (max-width: 900px) { .cv-current { display: flex; } }

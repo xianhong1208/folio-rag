@@ -175,6 +175,7 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
   const tables = win?.tables || {}
   const pages = useMemo(() => (data?.mode === 'pages' ? pageGroups(chunks) : []), [data, chunks])
   const placed = chunks.filter((c) => c.span).length
+  const hasPages = chunks.some((c) => c.page != null)
 
   let lastPage = null
   return (
@@ -199,6 +200,13 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
               : (
                 <div className={'cv-panes show-' + tab}>
                   <section className="cv-doc" aria-label="Document" ref={docRef} onMouseUp={onDocPick}>
+                    {chosen && !found && (
+                      <div className="cv-found cv-current">
+                        Chunk <button className="cv-chip" onClick={() => setTab('chunks')}>#{sel + 1}</button>
+                        {(chosen.segments || []).filter((g) => g.kind === 'table' && g.parts > 1).map((g, i) => <span key={i} className="cv-sub">{partLabel(g)}</span>)}
+                        {data.mode === 'passages' && !chosen.span && <span className="cv-sub">no exact passage: page {chosen.page ?? '—'}</span>}
+                      </div>
+                    )}
                     {found && (
                       <div className="cv-found">
                         {found.indexes.length === 0 ? 'No chunk holds this passage.'
@@ -209,11 +217,13 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
                     {data.mode === 'pages' ? (
                       <div className="cv-pages">
                         <div className="cv-note">
-                          This file was indexed before Folio kept the parsed document, so its chunks map to pages only.
+                          {hasPages
+                            ? 'This file was indexed before Folio kept the parsed document, so its chunks map to pages only. '
+                            : 'This file was indexed before Folio kept the parsed document, and its format has no pages, so its chunks cannot be placed in the document. '}
                           Re-index the file to see the exact passage of each chunk.
                           {onReindex && <div><button className="btn-ghost sm" onClick={onReindex}><RotateCcw size={12} /> Re-index this file</button></div>}
                         </div>
-                        {pages.map((g) => {
+                        {hasPages && pages.map((g) => {
                           const on = chosen && g.chunks.includes(sel)
                           return (
                             <button key={g.page ?? 'none'} className={'cv-page' + (on ? ' cv-sel' : '')} onClick={() => pick(g.chunks[0])}>
