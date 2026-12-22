@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-22
+
 ### Security
 - **filelock 4.3.0** (from 4.2.8) for its December advisories. Two advisories stay accepted in `.github/pip-audit-ignore.txt`, each with its reason: transformers' `serve` command model pin (Folio never runs `transformers serve`; the fix needs huggingface-hub 2.x) and pillow's ImageMath divide crash (no fixed release; Folio never calls ImageMath).
 

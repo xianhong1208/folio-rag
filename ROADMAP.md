@@ -45,6 +45,8 @@ phone.
 
 **1.6.0 (2026-11-20).** Find the document: tags and metadata on documents (set on upload, edited one by one or in bulk), with filters in REST, the console and MCP; results by document, ranked by their best passage; one search across all your folders, reranked together; a **Library** page listing every document with a filter rail, content search, bulk edits and a document panel; the MCP tool `folio_find`, and `file_ids` / `filters` on the folder tools to search inside the documents it found.
 
+**1.6.1 (2026-12-22).** MCP Gate tool approvals and access rules on `/mcp`, off by default: only tools approved in MCP Gate are listed and callable, per-token rules apply, and a missing scope gets a step-up answer; one approval covers every folder. Folder descriptions are added per caller, so two people with a folder of the same name no longer see each other's description.
+
 Details: [CHANGELOG.md](CHANGELOG.md).
 
 ## Next
