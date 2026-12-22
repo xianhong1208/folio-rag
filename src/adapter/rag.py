@@ -50,6 +50,7 @@ class RAGAdapter:
         chunk_overlap: Optional[int] = None,
         folder_id_override: Optional[int] = None,
         force: bool = False,
+        edits_confirmed: bool = False,
     ) -> IndexDocumentResponse:
         """Delegates to RAGIndexingService — single-document indexing.
 
@@ -64,6 +65,7 @@ class RAGAdapter:
             chunk_overlap=chunk_overlap,
             folder_id_override=folder_id_override,
             force=force,
+            edits_confirmed=edits_confirmed,
         )
 
     async def edit_chunk(self, *, folder: Any, file_id: str, node_id: str, text: str,
@@ -101,6 +103,7 @@ class RAGAdapter:
         chunk_overlap: Optional[int] = None,
         progress_tracker: Optional["IndexProgressTracker"] = None,
         force: bool = False,
+        edits_confirmed: bool = False,
     ) -> IndexFolderResponse:
         """Delegates to RAGIndexingService — index a specified list of files (upload auto-index, console Retry)."""
         return await self._indexing.index_files(
@@ -111,6 +114,7 @@ class RAGAdapter:
             chunk_overlap=chunk_overlap,
             progress_tracker=progress_tracker,
             force=force,
+            edits_confirmed=edits_confirmed,
         )
 
     async def query_rag(

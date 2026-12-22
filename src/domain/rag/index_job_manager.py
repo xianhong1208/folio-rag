@@ -90,6 +90,7 @@ class _PendingFileBatch:
     chunk_size: Optional[int]
     chunk_overlap: Optional[int]
     force: bool = False
+    edits_confirmed: bool = False
 
 
 @dataclass
@@ -490,6 +491,7 @@ class IndexingJobManager:
         chunk_size: Optional[int],
         chunk_overlap: Optional[int],
         force: bool = False,
+        edits_confirmed: bool = False,
     ) -> Dict[str, Any]:
         """Schedule indexing of specific files in the background.
 
@@ -504,6 +506,8 @@ class IndexingJobManager:
             chunk_size: Chunk size (None = use default)
             chunk_overlap: Chunk overlap (None = use default)
             force: Bypass the unchanged-content_hash short-circuit (Retry / Reindex).
+            edits_confirmed: The person agreed to lose edited chunks (console confirm),
+                so the files get no note about them.
 
         Returns:
             Job state dictionary
@@ -538,6 +542,7 @@ class IndexingJobManager:
                         chunk_size=chunk_size,
                         chunk_overlap=chunk_overlap,
                         force=force,
+                        edits_confirmed=edits_confirmed,
                     )
                 )
                 pending_total = sum(
@@ -565,7 +570,7 @@ class IndexingJobManager:
             file_ids=[str(fid) for fid in file_ids],
             folder_id=folder_id, token=token,
             chunk_size=chunk_size, chunk_overlap=chunk_overlap,
-            force=force,
+            force=force, edits_confirmed=edits_confirmed,
         )
         return state.to_dict()
 
@@ -580,6 +585,7 @@ class IndexingJobManager:
         chunk_size: Optional[int],
         chunk_overlap: Optional[int],
         force: bool = False,
+        edits_confirmed: bool = False,
     ) -> None:
         """Launch a file-scoped job (the caller must have already assigned the folder lock to it).
 
@@ -599,8 +605,11 @@ class IndexingJobManager:
         tracker = IndexProgressTracker(self, job_id)
         job_timeout = self._resolve_job_timeout()
 
-        # force is only forwarded when set, so adapters without the parameter keep working.
+        # force / edits_confirmed are only forwarded when set, so adapters without the
+        # parameters keep working.
         extra = {"force": True} if force else {}
+        if edits_confirmed:
+            extra["edits_confirmed"] = True
 
         async def _run_files():
             try:
@@ -719,6 +728,7 @@ class IndexingJobManager:
                     chunk_size=next_batch.chunk_size,
                     chunk_overlap=next_batch.chunk_overlap,
                     force=next_batch.force,
+                    edits_confirmed=next_batch.edits_confirmed,
                 )
             except RuntimeError:
                 # No running loop (e.g. cleanup ran from a non-async context).

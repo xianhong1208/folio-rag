@@ -43,3 +43,12 @@ export function reindexEditsConfirm(n) {
     note: `${n} chunk${n === 1 ? ' was' : 's were'} edited by hand. Re-indexing rebuilds the chunks from the document, so ${n === 1 ? 'that edit is' : 'those edits are'} replaced by the document's text and the generated context.`,
   }
 }
+
+// Ask before a re-index that replaces `n` edited chunks. null: the person cancelled;
+// true: they confirmed losing the edits (sent as edits_confirmed, so the files get no
+// note); false: nothing to confirm.
+export async function askToDropEdits(n, confirm) {
+  const ask = reindexEditsConfirm(n)
+  if (!ask) return false
+  return (await confirm(ask)) ? true : null
+}

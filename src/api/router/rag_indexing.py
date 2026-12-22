@@ -153,6 +153,7 @@ async def index_single_file_endpoint(
     file_id: UUID,
     index_request: IndexRequest = Body(..., openapi_examples=_INDEX_REQUEST_EXAMPLES),
     force: bool = False,
+    edits_confirmed: bool = False,
     token: str = Depends(extract_token),
     file: File = Depends(get_file_by_id),
 ):
@@ -161,6 +162,8 @@ async def index_single_file_endpoint(
     force=true skips the content_hash idempotency short-circuit and forces the whole pipeline to
     rerun (single-file rebuild after a config change; the file's old vectors are cleared before
     writing, so no duplicates remain).
+    edits_confirmed=true: the caller agreed to lose chunks edited in the console, so the file
+    gets no "edited chunks replaced" note; without it a re-index that replaces edits records one.
     """
     try:
         log_op(logger, "API_INDEX_FILE", file_id=file_id, token=token,
@@ -182,6 +185,7 @@ async def index_single_file_endpoint(
             chunk_size=index_request.chunk_size,
             chunk_overlap=index_request.chunk_overlap,
             force=force,
+            edits_confirmed=edits_confirmed,
         )
 
         if result.status == "already_indexed_same_content":

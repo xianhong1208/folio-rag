@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applySaved, editPayload, editedLabel, editedTotal, isDirty, reindexEditsConfirm } from './chunkEdit'
+import { applySaved, editPayload, editedLabel, editedTotal, isDirty, reindexEditsConfirm, askToDropEdits } from './chunkEdit'
 
 describe('editPayload', () => {
   it('refuses a blank text', () => {
@@ -63,5 +63,17 @@ describe('reindexEditsConfirm', () => {
     expect(one.title).toBe('Re-index and lose 1 edited chunk?')
     expect(one.danger).toBe(true)
     expect(reindexEditsConfirm(3).title).toBe('Re-index and lose 3 edited chunks?')
+  })
+})
+
+describe('askToDropEdits', () => {
+  it('confirms only when edits exist and the person agrees', async () => {
+    let asked = 0
+    const yes = async () => { asked += 1; return true }
+    expect(await askToDropEdits(0, yes)).toBe(false)
+    expect(asked).toBe(0)
+    expect(await askToDropEdits(2, yes)).toBe(true)
+    expect(asked).toBe(1)
+    expect(await askToDropEdits(2, async () => false)).toBeNull()
   })
 })

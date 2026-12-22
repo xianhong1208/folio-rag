@@ -352,12 +352,16 @@ def test_edited_chunks_route_counts_per_file(open_client):
 # -- a re-index that replaced edits says so on the file ----------------------------------
 
 
-@pytest.mark.parametrize("force, edited, parse_warning, warning", [
-    (True, 3, None, "Re-indexing replaced 3 edited chunk(s); their edits are gone"),
-    (False, 1, "Page 2 unreadable", "Page 2 unreadable; Re-indexing replaced 1 edited chunk(s); their edits are gone"),
-    (True, 0, None, None),
+@pytest.mark.parametrize("force, confirmed, edited, parse_warning, warning", [
+    # Nobody confirmed (upload, pipeline change, REST without edits_confirmed): the note names N.
+    (True, False, 3, None, "Re-indexing replaced 3 edited chunk(s); their edits are gone"),
+    (False, False, 1, "Page 2 unreadable", "Page 2 unreadable; Re-indexing replaced 1 edited chunk(s); their edits are gone"),
+    (True, False, 0, None, None),
+    # The person confirmed the loss in the console: no note, so the file is not "Partial".
+    (True, True, 3, None, None),
+    (True, True, 2, "Page 2 unreadable", "Page 2 unreadable"),
 ])
-async def test_reindex_that_replaced_edits_records_it(force, edited, parse_warning, warning):
+async def test_reindex_that_replaced_edits_records_it(force, confirmed, edited, parse_warning, warning):
     from llama_index.core import Document
     from db.fileindexdb import FileIndexDB
     from src.adapter.rag_indexing import RAGIndexingService
@@ -384,5 +388,79 @@ async def test_reindex_that_replaced_edits_records_it(force, edited, parse_warni
                              mime_type="text/plain", file_size=1, content_hash=None)
     with patch("src.adapter.rag_indexing._run_db", side_effect=fake_run_db), \
             patch.object(RAGIndexingService, "_store_view"):
-        await RAGIndexingService(ctx)._index_document_locked(file_record=record, token="t", force=force)
+        await RAGIndexingService(ctx)._index_document_locked(
+            file_record=record, token="t", force=force, edits_confirmed=confirmed)
     assert recorded["index_warning"] == warning
+
+
+# -- edits_confirmed travels from the caller to where the note is written ----------------
+
+
+@pytest.mark.parametrize("with_progress", [False, True])
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_index_document_forwards_edits_confirmed(with_progress, confirmed):
+    from src.adapter.rag_indexing import RAGIndexingService
+    svc = RAGIndexingService(MagicMock())
+    with patch.object(RAGIndexingService, "_index_document_locked", new=AsyncMock(return_value="ok")) as locked:
+        await svc.index_document(file_record=SimpleNamespace(id=FILE_ID), token="t", force=True,
+                                 edits_confirmed=confirmed,
+                                 _progress_cb=(lambda *a: None) if with_progress else None)
+    assert locked.await_args.kwargs["edits_confirmed"] is confirmed
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_index_files_forwards_edits_confirmed(confirmed):
+    from src.adapter.rag_indexing import RAGIndexingService
+    ctx = MagicMock()
+    rec = SimpleNamespace(id=FILE_ID, file_name="a.txt")
+
+    async def fake_run_db(fn, *a, **k):
+        return [rec] if fn is ctx.indexing_service.list_files else SimpleNamespace(name="docs")
+
+    with patch("src.adapter.rag_indexing._run_db", side_effect=fake_run_db), \
+            patch.object(RAGIndexingService, "index_document",
+                         new=AsyncMock(return_value=SimpleNamespace(
+                             status="indexed", num_chunks=1, message="ok", index_id="i",
+                             indexed_at=None, file_id=FILE_ID))) as idx:
+        await RAGIndexingService(ctx).index_files(
+            file_ids=[FILE_ID], folder_id=7, token="t", force=True, edits_confirmed=confirmed)
+    assert idx.await_args.kwargs["edits_confirmed"] is confirmed
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_rag_adapter_forwards_edits_confirmed(confirmed):
+    from src.adapter.rag import RAGAdapter
+    adapter = RAGAdapter.__new__(RAGAdapter)
+    adapter._indexing = MagicMock()
+    adapter._indexing.index_document = AsyncMock()
+    adapter._indexing.index_files = AsyncMock()
+    await adapter.index_document(file_record=None, token="t", force=True, edits_confirmed=confirmed)
+    await adapter.index_files(file_ids=[FILE_ID], folder_id=7, token="t", force=True,
+                              edits_confirmed=confirmed)
+    assert adapter._indexing.index_document.await_args.kwargs["edits_confirmed"] is confirmed
+    assert adapter._indexing.index_files.await_args.kwargs["edits_confirmed"] is confirmed
+
+
+@pytest.mark.parametrize("query, confirmed", [("force=true", False), ("force=true&edits_confirmed=true", True)])
+def test_rest_single_file_index_takes_edits_confirmed(query, confirmed):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from src.api.dependencies.auth import extract_token
+    from src.api.router import rag_indexing as ri
+    from src.auth.dependencies import authenticate_request
+    app = FastAPI()
+    app.include_router(ri.router)
+    app.dependency_overrides[extract_token] = lambda: "tok"
+    app.dependency_overrides[authenticate_request] = lambda: None
+    app.dependency_overrides[ri.get_file_by_id] = lambda: SimpleNamespace(
+        id=FILE_ID, file_name="a.pdf", file_path="p", folder_id=1, mime_type="x", file_size=1,
+        content_hash="h")
+    adapter = MagicMock()
+    resp = {"file_id": FILE_ID, "index_id": "i", "num_chunks": 3, "status": "indexed",
+            "indexed_at": "", "message": "ok"}
+    adapter.index_document = AsyncMock(
+        return_value=SimpleNamespace(model_dump=lambda: dict(resp), num_chunks=3, status="indexed"))
+    with patch.object(ri, "get_rag_adapter", return_value=adapter):
+        r = TestClient(app).post(f"/file/{FILE_ID}/index?{query}", json={})
+    assert r.status_code == 200
+    assert adapter.index_document.await_args.kwargs["edits_confirmed"] is confirmed

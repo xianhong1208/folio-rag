@@ -74,9 +74,9 @@
 - 表格 chunk 也能編輯:改的是它的文字,左邊畫出的表格不會變。
 - 文字不能是空的。編輯不保留歷史版本,再存一次就會取代上一次的內容。
 
-**重新索引會蓋掉編輯。** 重新索引會從文件重建檔案的 chunk,編輯過的 chunk 會變回文件原文與模型產生的 context。主控台在每一種重新索引之前(檔案列的重新索引按鈕、*Reindex selected*、*Reindex Folder*、重建過期檔案)都會先算出會被蓋掉的編輯數量,並請你確認。重新索引蓋掉了編輯時,不論是誰啟動的,檔案的警告都會寫明(*Re-indexing replaced N edited chunk(s)*),透過 REST API 或 MCP 的重新索引也會留下這筆紀錄。透過 REST API 執行的 *Reindex Folder* 會先刪掉資料夾的資料表,因此蓋掉的編輯不會被計數。
+**重新索引會蓋掉編輯。** 重新索引會從文件重建檔案的 chunk,編輯過的 chunk 會變回文件原文與模型產生的 context。主控台在每一種重新索引之前(檔案列的重新索引按鈕、*Reindex selected*、*Reindex Folder*、重建過期檔案)都會先算出會被蓋掉的編輯數量,並請你確認;確認過的重新索引不會在檔案上留下紀錄。沒有人確認過的重新索引(上傳了內容不同的檔案、換了切塊流程或模型、沒帶 `edits_confirmed` 的 REST 或 MCP 呼叫)蓋掉了編輯時,檔案的警告會寫明(*Re-indexing replaced N edited chunk(s); their edits are gone*),檔案也會顯示 **Partial**。*Reindex Folder* 會先清掉資料夾的索引,因此蓋掉的編輯不會被計數,也不會留下紀錄。
 
-API:`PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}`,內容為 `{"text": "…", "context": "…"}`(`node_id` 來自 `/view` 端點);`GET /api/admin/manage/folders/{id}/edited-chunks` 回傳每個檔案編輯過的 chunk 數。
+API:`PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}`,內容為 `{"text": "…", "context": "…"}`(`node_id` 來自 `/view` 端點);`GET /api/admin/manage/folders/{id}/edited-chunks` 回傳每個檔案編輯過的 chunk 數。要表明這次重新索引可以蓋掉編輯、不留紀錄,在 `POST /api/admin/manage/folders/{id}/files/{file_id}/retry` 與 `POST /api/admin/manage/folders/{id}/retry` 的內容加上 `"edits_confirmed": true`,或在 `POST /api/rag/file/{file_id}/index` 帶 `force=true` 時加上 `edits_confirmed=true`。預設為 `false`。
 
 ## 升級後重新索引
 

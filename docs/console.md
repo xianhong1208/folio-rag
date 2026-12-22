@@ -99,14 +99,19 @@ once and no longer matches the old one. Cached search results of the folder are 
 **Re-indexing replaces edits.** A re-index rebuilds a file's chunks from its document, so an edited
 chunk gets the document's text and a generated context back. Before every re-index it starts
 (a file's re-index button, *Reindex selected*, *Reindex Folder*, the stale-files re-index), the
-console counts the edited chunks it would replace and asks first. A re-index that replaced edited
-chunks also says so in the file's warning (*Re-indexing replaced N edited chunk(s)*), whoever
-started it: this is how a re-index through the REST API or MCP shows up. *Reindex Folder* through
-the REST API drops the folder's table first, so its lost edits are not counted.
+console counts the edited chunks it would replace and asks first; once you confirm, the re-index
+leaves no note on the file. A re-index nobody confirmed (a changed upload, a pipeline or model
+change, a REST or MCP call without `edits_confirmed`) that replaced edited chunks says so in the
+file's warning (*Re-indexing replaced N edited chunk(s); their edits are gone*), so the file shows
+**Partial**. *Reindex Folder* clears the folder's index first, so its lost edits are not counted and
+it leaves no note either way.
 
 API: `PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}` with
 `{"text": "…", "context": "…"}` (the `node_id` comes from the `/view` endpoint);
-`GET /api/admin/manage/folders/{id}/edited-chunks` returns the edited chunks per file.
+`GET /api/admin/manage/folders/{id}/edited-chunks` returns the edited chunks per file. To say a
+re-index may replace edits without the note, send `"edits_confirmed": true` in the body of
+`POST /api/admin/manage/folders/{id}/files/{file_id}/retry` and `POST /api/admin/manage/folders/{id}/retry`,
+or `edits_confirmed=true` with `force=true` on `POST /api/rag/file/{file_id}/index`. It defaults to `false`.
 
 ## Re-indexing after an upgrade
 
