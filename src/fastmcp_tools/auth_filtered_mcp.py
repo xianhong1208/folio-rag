@@ -32,7 +32,8 @@ from db.folderdb import FolderDB
 from src.log import get_api_logger, mask_token
 from src.auth.dependencies import get_token_verifier
 from src.auth.owner_key import MissingSubjectError, owner_from_bearer
-from src.fastmcp_tools.dynamic_tool_manager import DynamicToolManager, configured_tool_prefix
+from src.fastmcp_tools.dynamic_tool_manager import (DynamicToolManager, configured_tool_prefix,
+                                                    describe_for_caller)
 
 if TYPE_CHECKING:
     from mcp.types import Tool
@@ -196,12 +197,13 @@ class AuthFilteredFastMCP(FastMCP):
                 if tool.name not in allowed:
                     continue
 
-                # Dynamically inject this token's folder description
+                # The registered tool is shared by everyone with a folder of this name: add
+                # this caller's own description of the folder, and only theirs.
                 folder_name = manager.get_folder_name_from_tool(tool.name)
                 if folder_name:
                     folder_desc = manager.get_folder_description_for_token(folder_name, owner_key)
                     if folder_desc:
-                        new_desc = f"{tool.description}\n\nFolder notes: {folder_desc}"
+                        new_desc = describe_for_caller(tool.description, folder_desc)
                         tool = tool.model_copy(update={"description": new_desc})
                 filtered.append(tool)
 

@@ -104,6 +104,8 @@
 ## MCP 工具
 
 每個呼叫者都看得到 **`folio_find`**;每個資料夾另有自己的 **`Folio_<folder>`** 工具(只列出呼叫者自己的資料夾)。
+資料夾有說明時,會加進該工具的說明(標題下方的 `Folder purpose: …` 與最後的 `Folder notes: …`),只出現在呼叫者自己的清單裡;不同人有同名資料夾時共用同一個工具,
+各自只看得到自己的說明。
 
 **`folio_find(query?, filters?, folders?, limit?, offset?)`** 跨呼叫者的所有資料夾找文件,讓 agent 先找出
 *哪些*文件,再到文件*裡*搜尋(RAGFlow 的 `search_metadata` 與 `search_chunks` 也是這樣分工):

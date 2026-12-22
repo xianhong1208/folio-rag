@@ -10,7 +10,7 @@ commit.
 | File | Holds |
 |---|---|
 | `config/database.yaml` | `database`: connection, pools, retention, backups |
-| `config/auth.yaml` | `auth`: MCP Gate issuer and audience, scopes, console sign-in, revocation feed |
+| `config/auth.yaml` | `auth`: MCP Gate issuer and audience, scopes, console sign-in, revocation feed, tool approvals |
 | `config/models.yaml` | `rag.profile`, and where each model runs: `rag.embedding`, `rag.llm`, `rag.contextual_llm`, `rag.rerank`, `rag.asr`, `rag.parsing` |
 | `config/mcp.yaml` | `app.tool_prefix`, `auth.dynamic_tools` (per-folder tools), `modules.enabled` |
 | `config/retrieval.yaml` | `rag.indexing`, `rag.chunking`, `rag.contextual_retrieval`, `rag.vector_store`, `rag.retrieval` (including `segmenter`) |
@@ -38,6 +38,7 @@ lists every variable. An empty value means "not set".
 | `FOLIO_AUDIENCE` | `auth.audience` | `http://127.0.0.1:5039/mcp` |
 | `MCP_GATE_INTERNAL_URL` | `auth.internal_url`: where Folio fetches MCP Gate's keys and revocation feed when the issuer address does not work from here (Docker Compose: `http://mcp-gate:4568`); tokens are still checked against `auth.issuer` | empty (= the issuer) |
 | `FOLIO_REVOCATION_ENABLED`, `FOLIO_REVOCATION_CLIENT_ID`, `FOLIO_REVOCATION_CLIENT_SECRET` | `auth.revocation.*` | `false`, empty, empty |
+| `FOLIO_TOOL_POLICY_ENABLED` | `auth.tool_policy.enabled` | `false` |
 | `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY` | `rag.embedding.*` | `http://localhost:7075/v1`, `not-needed` |
 | `LLM_BASE_URL`, `LLM_API_KEY` | `rag.llm.*` | `http://localhost:5052/v1`, `not-needed` |
 | `CONTEXTUAL_LLM_BASE_URL`, `CONTEXTUAL_LLM_API_KEY` | `rag.contextual_llm.*` (commented out in `models.yaml`) | empty (inherit `rag.llm`) |
@@ -71,6 +72,7 @@ The settings you are likely to touch:
 | `auth.console.secure_cookie` | `auto` | Cookie `Secure` flag: `auto` = only over https; `true` behind a TLS-terminating proxy. |
 | `auth.console.admin_scope` | `rag:admin` | Scope that unlocks the console's global settings. |
 | `auth.revocation.*` | disabled | MCP Gate revocation feed, so revoked tokens stop working before they expire — see [Token revocation](auth.md#token-revocation). |
+| `auth.tool_policy.*` | disabled | MCP Gate tool approvals and access rules on `/mcp` (uses the revocation client) — see [Tool approvals and access rules](auth.md#tool-approvals-and-access-rules). |
 | `rag.embedding.{model,dimension}`, `EMBEDDING_BASE_URL` | `intfloat/multilingual-e5-large`, `1024`, `:7075/v1` | Embedding model; `dimension` **must** equal the model's real output dim. |
 | `rag.llm.model`, `LLM_BASE_URL` | `openai/gpt-oss-120b`, `:5052/v1` | The LLM: answers (Search Playground), evaluation, and the contextual prefixes unless `rag.contextual_llm` overrides it. |
 | `rag.contextual_llm` | unset (inherits `rag.llm`) | Optional model for contextual prefixes only. It writes one short sentence of context per chunk, so a small, fast model is enough, and since it runs once per chunk it saves a lot of indexing time and cost. Unset fields inherit from `rag.llm`. |

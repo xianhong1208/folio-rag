@@ -55,6 +55,9 @@ read through OpenAI-compatible APIs).
   chunking pipeline or another embedding model are marked for re-indexing.
 - **Per-person folders.** You only see the folders of your MCP Gate account, over MCP, REST and the
   console alike.
+- **Tool approvals and access rules from MCP Gate** (opt-in, MCP Gate 1.6): only tools an admin
+  approved are listed, per-token rules apply, and a missing scope gets a step-up challenge
+  ([tool approvals](docs/auth.md#tool-approvals-and-access-rules)).
 - **Tags and metadata on documents.** Label files with tags and flat key/value metadata (client,
   year, a due date…), then filter a search or list documents across all your folders by them
   ([document filters](docs/api.md#document-filters)).
@@ -199,7 +202,7 @@ when one of them is missing, [rather than starting without the data](docs/deploy
 | [Deploying Folio](docs/deploy.md) | the Docker image and compose file, model endpoints (Forgeyard, vLLM), the issuer and audience with MCP Gate, a reverse proxy with HTTPS, backups, upgrades |
 | [Configuration](docs/configuration.md) | the six config files and `.env`, every setting you are likely to touch, the cloud profile, upgrading from 1.4 |
 | [Upgrading to 1.5](docs/migrate-1.5.md) | the vision model for PDFs and images (Qwen3-VL on Forgeyard) or the text layer, speech-to-text through an endpoint, a private CA, what happens to an old configuration |
-| [Authentication](docs/auth.md) | folder ownership by MCP Gate user, and the token revocation feed |
+| [Authentication](docs/auth.md) | folder ownership by MCP Gate user, the token revocation feed, MCP Gate tool approvals and access rules |
 | [Console](docs/console.md) | signing in, the two permission tiers, each page, re-indexing after an upgrade or an embedding model change |
 | [API reference](docs/api.md) | MCP, REST, console and health endpoints |
 | [Backup and restore](docs/backup.md) | `main.py backup` / `restore`, scheduled backups, moving to another machine, exporting and importing one folder |

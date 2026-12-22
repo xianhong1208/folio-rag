@@ -1,4 +1,4 @@
-# 驗證、資料夾歸屬與撤銷
+# 驗證、資料夾歸屬、撤銷與工具核准
 
 [English](auth.md)
 
@@ -45,3 +45,24 @@ Folio 以離線方式驗證 MCP Gate 的 token,因此預設情況下,在 MCP Gat
    ```
    (`config/auth.yaml` 會讀這三個變數;`.env.example` 有列出。)
 4. **確認。** 啟動 log 會出現 `MCP Gate revocation feed: ENABLED …`;`curl -s localhost:5039/health/detailed | jq .checks.revocation` 會看到最近的 `last_success`。在 MCP Gate 撤銷一個測試 PAT,`poll_interval_sec` 內用它發請求會得到 401。`last_error` 出現 `HTTP 401: invalid_client` 表示憑證錯誤;`HTTP 403: unauthorized_client` 表示 client 尚未綁定伺服器。
+
+## 工具核准與存取規則
+
+*需要 MCP Gate 1.6。預設關閉。* 開啟 `auth.tool_policy` 後，Folio 會在 `/mcp` 上執行管理員在 MCP Gate 主控台為 Folio 服務設定的內容：只有**已核准**的工具定義會被列出、可以呼叫；服務的**存取規則**（針對 personal access token、OAuth client、使用者或群組的「拒絕」或「只允許這些工具」）套用到每一把 token；呼叫需要 scope、但 token 沒有該 scope 的工具，會得到 **HTTP 403** `insufficient_scope`（step-up 挑戰：支援的用戶端會請使用者授權該 scope 後重試，其他用戶端則顯示一段寫明 scope 的訊息）。這是 MCP Gate 自己的 middleware（MCP Gate `examples/mcp_gate_hooks.py` 裡的 `MCPGateToolPinning` 與 `MCPGateScopeGate`，原封不動放在 `src/fastmcp_tools/mcp_gate_hooks.py`）；完整行為見 MCP Gate 的 [Tool approvals on the server](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#tool-approvals-on-the-server)、[Tool access rules](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#tool-access-rules) 與 [Step-up](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#step-up)。
+
+| 設定 | 預設 | 用途 |
+|------|------|------|
+| `auth.tool_policy.enabled` | `false`（`FOLIO_TOOL_POLICY_ENABLED`） | 開啟。關閉 = 不輪詢，每把 token 都看得到所有工具，跟以前一樣。 |
+| `auth.tool_policy.poll_interval_sec` | `15` | 讀取 `POST /oauth/policy` 的頻率（5–3600 秒）：核准或規則大約在這段時間內生效。 |
+| `auth.tool_policy.fail_mode` | `closed` | 還沒收到第一份政策時（啟動時連不上 MCP Gate，也沒有快取）：`closed` 隱藏所有工具，`open` 全部列出。 |
+
+政策是用 **revocation feed 的 client**（`auth.revocation.client_id` / `client_secret`，也就是綁定到 Folio 的 resource-server client，見 [Token 撤銷](#token-撤銷)）讀取的；MCP Gate 會把政策提供給同一個 client，所以不用另外註冊。開啟了卻沒有這組憑證，或 secret 寫成字面值，伺服器會在啟動時停下。最後收到的政策存在 `storage/.mcp_gate_policy.json`（權限 600；只有已核准的雜湊值與規則，沒有 secret），所以 MCP Gate 停機時重啟 Folio，仍會照它執行。啟動 log 會出現 `MCP Gate tool approvals and access rules: ENABLED …`，`GET /health/detailed` 的 `checks.tool_policy` 會顯示 `state`（`feed`、`cache`、`open` 或 `closed`；`closed` 時回報 `degraded`）。
+
+**資料夾工具以同一個工具 `Folio.folder` 核准與套用規則。** Folio 會為呼叫者的每個資料夾列出一個 `Folio_<資料夾>` 工具，並把呼叫者自己的資料夾說明寫進工具描述（`folio_find` 則帶有呼叫者的標籤與 metadata 鍵）。如果照列出的樣子釘選，每新增一個資料夾都要等管理員核准，同一個工具對每個人的雜湊值都不同，資料夾名稱與說明也會送到 MCP Gate。所以 Folio 釘選的是程式碼定義的內容：每個資料夾工具都算成 `Folio.folder`（拿掉資料夾本身的資料夾工具），其他工具則以加上個人文字之前的定義計算。核准一次就涵蓋所有資料夾；升級若改了資料夾工具的參數或說明，所有資料夾工具會先隱藏，直到新定義被核准。在 MCP Gate 裡，寫著 `Folio.folder` 的規則或 bundle 會套用到每個資料夾工具；一個人有哪些資料夾，仍由 Folio 決定（資料夾屬於 token 的 `sub`）。MCP Gate 自己的請求（*Refresh from server*、掃描、*Inspect as*）看到的就是這份清單，所以主控台不會記下任何資料夾名稱。
+
+**設定步驟：**
+
+1. 先設定好 [revocation feed](#token-撤銷) 的 client（該節的步驟 1–2）。feed 本身可以維持關閉。
+2. 在 `.env` 加上 `FOLIO_TOOL_POLICY_ENABLED=true`，重新啟動 Folio。
+3. 在 MCP Gate 打開 Folio 服務：*Tool approvals* 顯示 *enforced by the server* 與 **Access rules enforced**，工具分頁會把 `folio_find` 和 `Folio.folder` 列為待核准（Folio 在第一個請求時就會回報）。核准它們（*Approve all*）後，用戶端在一次輪詢內就看得到工具；在那之前用戶端看不到任何工具。
+4. 需要的話，在 *Access* 分頁把工具放進 bundle（scope）並加上規則。沒有該 scope 的 personal access token 會收到 403，以及「請發一把帶有這個 scope 的新 token」的訊息。

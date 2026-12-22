@@ -163,6 +163,15 @@ async def detailed_health_check():
     if checks["revocation"].get("stale"):
         overall_healthy = False
 
+    # MCP Gate tool approvals and access rules (only when auth.tool_policy is on). "closed" means no
+    # approved list was ever received: every tool is hidden.
+    from src.fastmcp_tools.tool_policy import tool_policy_status
+    tool_policy = tool_policy_status()
+    if tool_policy is not None:
+        checks["tool_policy"] = tool_policy
+        if tool_policy.get("status") == "degraded":
+            overall_healthy = False
+
     # Backups (database.backup): the newest archive and, when the server's schedule is
     # on, how its last round went. A failed or overdue scheduled backup degrades health.
     try:
