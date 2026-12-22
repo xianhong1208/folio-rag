@@ -51,7 +51,7 @@ class TestConvertOnceReportsPartialPages:
         monkeypatch.setattr(dl, "get_converter", lambda: _Conv())
         report = {}
         dl.docling_convert_once(str(tmp_path / "a.md"), "a.md", max_tokens=64, report=report)
-        assert report == {"warning": None, "missing_pages": []}
+        assert report["warning"] is None and report["missing_pages"] == []
 
     def test_extensionless_storage_path_gets_fresh_stream_per_attempt(self, tmp_path, monkeypatch):
         base = _real_md_result(tmp_path)

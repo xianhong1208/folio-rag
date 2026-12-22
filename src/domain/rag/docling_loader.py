@@ -18,11 +18,13 @@ from __future__ import annotations
 import re
 import threading
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.log import get_api_logger
 from src.utils.runtime_paths import resolve_external_dir
 from src.domain.rag.docling_guard import convert_checked, missing_pages
+from src.domain.rag.doc_view import COLUMN_HEADER, ROW_HEADER, ViewBuilder
+from src.domain.rag.text_clean import clean_text
 
 logger = get_api_logger()
 
@@ -717,6 +719,111 @@ def _mhtml_to_html(data: bytes) -> Optional[bytes]:
     return None
 
 
+# ---------------------------------------------------------------- parsed-document view (#84)
+
+def _view_table(item: Any) -> Optional[Dict[str, Any]]:
+    """Rows, columns, header rows and cells (with spans and header flags) of a TableItem."""
+    data = getattr(item, "data", None)
+    if data is None or not data.num_rows or not data.num_cols:
+        return None
+    cells = []
+    for c in data.table_cells:
+        flags = (COLUMN_HEADER if c.column_header else 0) | (ROW_HEADER if c.row_header else 0)
+        cells.append([c.start_row_offset_idx, c.start_col_offset_idx,
+                      max(1, c.end_row_offset_idx - c.start_row_offset_idx),
+                      max(1, c.end_col_offset_idx - c.start_col_offset_idx),
+                      clean_text(c.text or ""), flags])
+    cells.sort(key=lambda x: (x[0], x[1]))
+    return {"rows": data.num_rows, "cols": data.num_cols,
+            "header_rows": data._count_column_header_rows(), "cells": cells}
+
+
+def _view_triplet_rows(item: Any, doc: Any) -> Optional[Tuple[str, List[Tuple[int, str]]]]:
+    """The chunker's triplet text of a table, row by row: ``(whole text, [(grid row, row
+    text)])``, rebuilt the way docling's TripletTableSerializer writes it. None for the
+    shapes it writes differently (header-only, single row and column, flattened)."""
+    try:
+        df = item.export_to_dataframe(doc=doc)
+        n_headers = item.data._count_column_header_rows()
+    except Exception:
+        return None
+    if df.shape[0] < 1 or df.shape[1] < 1:
+        return None
+    rows: List[Tuple[int, str]] = []
+    if df.shape[1] == 1:
+        name = str(df.iloc[0, 0]).strip()
+        values = [str(v).strip() for v in df.iloc[1:, 0].to_list()]
+        rows = [(n_headers + 1 + k, f"{name} = {v}") for k, v in enumerate(values)]
+    else:
+        labels = [str(x).strip() for x in df.iloc[:, 0].to_list()]
+        cols = [str(x).strip() for x in df.columns]
+        for i in range(df.shape[0]):
+            parts = [f"{labels[i]}, {cols[j]} = {str(df.iloc[i, j]).strip()}"
+                     for j in range(1, df.shape[1])]
+            rows.append((n_headers + i, ". ".join(parts)))
+    if not rows:
+        return None
+    return ". ".join(r for _, r in rows), rows
+
+
+def _view_place_rows(text: str, item: Any, doc: Any
+                ) -> Tuple[Optional[Tuple[int, int]], Dict[int, Tuple[int, int]]]:
+    """Where the table's triplet text and each of its rows lie inside ``text`` (a chunk's
+    cleaned text): ``(body, {grid row: (start, end)})``; nothing when it is not found."""
+    triplet = _view_triplet_rows(item, doc)
+    if triplet is None:
+        return None, {}
+    whole, rows = triplet
+    whole = clean_text(whole)
+    at = text.find(whole)
+    if at < 0:
+        return None, {}
+    placed: Dict[int, Tuple[int, int]] = {}
+    cursor = at
+    for grid_row, row_text in rows:
+        row_text = clean_text(row_text)
+        pos = text.find(row_text, cursor, at + len(whole))
+        if pos < 0:
+            return (at, at + len(whole)), {}
+        placed[grid_row] = (pos, pos + len(row_text))
+        cursor = pos + len(row_text)
+    return (at, at + len(whole)), placed
+
+
+def view_from_docling(raw_chunks: Iterable[Any], doc: Any) -> Dict[str, Any]:
+    """The view of a DoclingDocument, built from the HierarchicalChunker chunks the
+    leaves are cut from: each chunk's cleaned text is one block, a heading block comes
+    before the chunks of a new section, a table chunk keeps the table's structure."""
+
+    b = ViewBuilder()
+    prev: List[str] = []
+    for chunk in raw_chunks:
+        raw = getattr(chunk, "text", None) or ""
+        if not raw.strip():
+            continue
+        text = clean_text(raw.strip())
+        prov = _chunk_provenance(chunk, doc)
+        page = prov.get("page_no")
+        heads = [str(h).strip() for h in (prov.get("headings") or []) if str(h).strip()]
+        same = 0
+        while same < min(len(prev), len(heads)) and prev[same] == heads[same]:
+            same += 1
+        for level in range(same, len(heads)):
+            b.add(clean_text(heads[level]), "heading", level=level + 1, page=page)
+        prev = heads
+        items = list(getattr(getattr(chunk, "meta", None), "doc_items", None) or [])
+        table_item = next((it for it in items if _doc_item_kind(it) == "table"), None)
+        table = _view_table(table_item) if table_item is not None else None
+        if table is None:
+            b.add(text, page=page)
+            continue
+        body, placed = _view_place_rows(text, table_item, doc)
+        rows = [placed.get(r) for r in range(table["rows"])]
+        b.add_table(text, table, body, rows, page=page)
+    return b.build()
+
+
+
 def chunk_docling_document(
     doc: Any,
     file_name: str,
@@ -734,7 +841,7 @@ def chunk_docling_document(
     ``[{"text", "headings", "page_no", "content_type"}, ...]``.
 
     ``report``, when given, receives ``view``: the parsed document the records are cut
-    from, for the console's side-by-side view (doc_view.view_from_docling). A view that
+    from, for the console's side-by-side view (view_from_docling, stored by doc_view). A view that
     cannot be built is logged and left out; the file then maps its chunks to pages only.
     """
     from docling.chunking import HierarchicalChunker
@@ -752,7 +859,6 @@ def chunk_docling_document(
         raw_chunks, hf_tok, max_tokens, doc=doc, table_max_tokens=table_max_tokens)
     if report is not None:
         try:
-            from src.domain.rag.doc_view import view_from_docling
             report["view"] = view_from_docling(raw_chunks, doc)
         except Exception as e:
             logger.warning(f"[DOC_VIEW] {file_name}: parsed-document view not built "
