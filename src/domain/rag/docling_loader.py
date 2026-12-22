@@ -723,6 +723,7 @@ def chunk_docling_document(
     max_tokens: int = 512,
     tokenizer: Optional[str] = None,
     table_max_tokens: Optional[int] = None,
+    report: Optional[dict] = None,
 ) -> tuple[str, List[dict]]:
     """Export a DoclingDocument to Markdown and chunk it into records.
 
@@ -731,6 +732,10 @@ def chunk_docling_document(
     provenance attached) and pdf_text_layer (text-layer paragraphs with their pages) all end
     here, so they produce the same record shape
     ``[{"text", "headings", "page_no", "content_type"}, ...]``.
+
+    ``report``, when given, receives ``view``: the parsed document the records are cut
+    from, for the console's side-by-side view (doc_view.view_from_docling). A view that
+    cannot be built is logged and left out; the file then maps its chunks to pages only.
     """
     from docling.chunking import HierarchicalChunker
 
@@ -745,6 +750,13 @@ def chunk_docling_document(
     raw_chunks = list(HierarchicalChunker().chunk(dl_doc=doc))
     texts = _refine_chunks_for_token_budget(
         raw_chunks, hf_tok, max_tokens, doc=doc, table_max_tokens=table_max_tokens)
+    if report is not None:
+        try:
+            from src.domain.rag.doc_view import view_from_docling
+            report["view"] = view_from_docling(raw_chunks, doc)
+        except Exception as e:
+            logger.warning(f"[DOC_VIEW] {file_name}: parsed-document view not built "
+                           f"(chunks map to pages only): {type(e).__name__}: {e}")
 
     logger.info(
         f"Docling processed {file_name}: {len(texts)} chunks "
@@ -775,7 +787,7 @@ def docling_convert_once(
         progress_cb: accepted for the loader's common signature; document formats have no
             pages to count, so it is not called.
         report: optional dict filled with ``warning`` (pages that could not be parsed,
-            None when complete) and ``missing_pages``.
+            None when complete), ``missing_pages`` and ``view`` (see chunk_docling_document).
         table_max_tokens: budget a table may use before it is split (default max_tokens).
 
     Returns:
@@ -828,7 +840,7 @@ def docling_convert_once(
 
         # 2-3. Markdown export + chunking (shared with the vision and text-layer paths)
         return chunk_docling_document(doc, file_name, max_tokens=max_tokens, tokenizer=tokenizer,
-                                      table_max_tokens=table_max_tokens)
+                                      table_max_tokens=table_max_tokens, report=report)
 
     except Exception as e:
         # Detect common "the document itself is the problem" errors and give the user a clearer message.

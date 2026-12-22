@@ -203,6 +203,8 @@ class DocumentLoader:
                 raise ValueError(f"Empty content extracted from {file_name}")
             doc = Document(text=content, metadata=base_metadata, doc_id=doc_id)
             doc.metadata["_docling_chunks"] = chunk_texts
+            if warnings.get("view"):
+                doc.metadata["_view"] = warnings["view"]
             if warnings.get("warning"):
                 doc.metadata["_parse_warning"] = warnings["warning"]
             return doc
@@ -226,6 +228,10 @@ class DocumentLoader:
 
             doc = Document(text=content, metadata=base_metadata, doc_id=doc_id)
             doc.metadata["_docling_chunks"] = chunk_texts
+            if report.get("view"):
+                # The parsed document for the side-by-side view (doc_view); like every
+                # underscore key it never reaches chunk metadata.
+                doc.metadata["_view"] = report["view"]
             if report.get("warning"):
                 # Underscore keys never reach chunk metadata; the indexer hands it to the file record.
                 doc.metadata["_parse_warning"] = report["warning"]
@@ -261,6 +267,10 @@ class DocumentLoader:
             get_hf_tokenizer(self._embedding_model_name), budget,
             table_max_tokens=table_budget,
         )
+        from src.domain.rag.doc_view import view_from_markdown_table
+        view = view_from_markdown_table(table)
+        if view is not None:
+            doc.metadata["_view"] = view
         logger.info(f"CSV {file_name}: {len(doc.metadata['_docling_chunks'])} table chunk(s)")
         return doc
 

@@ -96,7 +96,7 @@ def _admin_routes():
 
 def test_route_inventory_is_complete():
     # If this changes, extend the matrix below (and the report table) for the new route.
-    assert len(_admin_routes()) == 39
+    assert len(_admin_routes()) == 40
 
 
 @pytest.mark.parametrize("method, path", _admin_routes())
@@ -113,6 +113,7 @@ def test_anonymous_is_rejected_everywhere(console_auth, method, path):
 PER_FOLDER = [
     ("GET", "/api/admin/folders/{f}/files", None, "db.admin_stats.files_with_index_status"),
     ("GET", "/api/admin/folders/{f}/files/" + FID + "/chunks", None, "db.admin_stats.chunks_for_file"),
+    ("GET", "/api/admin/folders/{f}/files/" + FID + "/view", None, "src.domain.rag.doc_view.viewer_payload"),
     ("GET", "/api/admin/eval/report?folder_id={f}", None, None),
     ("GET", "/api/admin/eval/history?folder_id={f}", None, None),
     ("POST", "/api/admin/eval/run", {"folder_id": "{f}"}, "src.api.router.admin_overview._load_eval_mod"),

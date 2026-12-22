@@ -322,7 +322,8 @@ def parse(file_path: str, file_name: str, *, max_tokens: int = 512, tokenizer: O
     from src.domain.rag.docling_loader import chunk_docling_document
     doc = build_document(pages, file_name)
     full_text, records = chunk_docling_document(doc, file_name, max_tokens=max_tokens,
-                                                tokenizer=tokenizer, table_max_tokens=table_max_tokens)
+                                                tokenizer=tokenizer, table_max_tokens=table_max_tokens,
+                                                report=warnings)
     logger.info(f"[TEXT_LAYER] {file_name}: {len(pages)} page(s) → {len(records)} chunk(s)"
                 + (f"; marker only: {marked}" if marked else ""))
     return full_text, records

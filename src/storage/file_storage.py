@@ -233,9 +233,12 @@ class FileStorage:
     
     @classmethod
     def delete_file(cls, file_path: str) -> bool:
-        """Delete a file (path relative to the project root); return whether it succeeded."""
+        """Delete a file (path relative to the project root) and its parsed-document view
+        (``<file>.view.json.gz``, see doc_view); return whether the file was deleted."""
         try:
             full_path = cls.STORAGE_FILE_ROOT / file_path
+            from src.domain.rag.doc_view import remove_view
+            remove_view(full_path)
 
             if not full_path.exists():
                 logger.warning(f"File not found for deletion: {file_path}")

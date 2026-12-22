@@ -5,7 +5,8 @@ Archive layout (``folio-folder-<name>-<UTC time>.tar``, see :data:`FOLDER_EXPORT
     folder.json      the folder, its Files rows and FileIndices rows, the vector table's shape
     chunks.jsonl     one line per row of the folder's vector table: text, metadata,
                      node id, embedding and full-text search vector, exactly as stored
-    files/<file id>  the stored files
+    files/<file id>  the stored files, and ``<file id>.view.json.gz`` beside an indexed
+                     one: the parsed document with its chunks' spans (doc_view)
     manifest.json    written last: versions, embedding model and dimension, segmenter,
                      counts, and a SHA-256 for every entry
 
@@ -43,6 +44,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from sqlalchemy import text
 
 from src.backup import service as S
+from src.domain.rag.doc_view import VIEW_SUFFIX, view_path
 from src.backup.archive import (ArchiveError, ArchiveWriter, Layout, read_manifest,
                                 verify_and_extract)
 
@@ -302,6 +304,12 @@ def export_folder(*, db_url: str, storage_root: Path, folder_id: Optional[int] =
                 with open(src, "rb") as fh:
                     writer.add_open_file(FILES_PREFIX + f["id"], fh)
                 n_bytes += writer.sizes[FILES_PREFIX + f["id"]]
+                view = view_path(src)
+                if view.is_file() and not view.is_symlink():
+                    # The parsed document with the chunks' spans (doc_view); keyed by node
+                    # ids, which an import keeps. Older versions ignore the entry.
+                    with open(view, "rb") as fh:
+                        writer.add_open_file(FILES_PREFIX + f["id"] + VIEW_SUFFIX, fh)
             if missing:
                 warnings.append(f"{len(missing)} stored file(s) are missing and were not exported "
                                 f"(e.g. {missing[0]!r}); their records are, and import as missing files")
@@ -639,6 +647,9 @@ def import_folder(archive: Path, *, db_url: str, storage_root: Path, owner: Opti
                     src = staging / FILES_PREFIX / old
                     if src.is_file():
                         os.replace(src, target_dir / new)
+                    view = staging / FILES_PREFIX / (old + VIEW_SUFFIX)
+                    if indexed and view.is_file():
+                        os.replace(view, target_dir / (new + VIEW_SUFFIX))
         except BaseException:
             if target_dir is not None:
                 shutil.rmtree(target_dir, ignore_errors=True)

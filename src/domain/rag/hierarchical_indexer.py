@@ -289,6 +289,28 @@ class HierarchicalIndexer:
         return (f"Keyword index built without {segmenter_name or 'word'} segmentation "
                 "(segmenter unavailable) — run Rebuild FTS on this folder")
 
+    @staticmethod
+    def _chunk_view(view: Optional[Dict[str, Any]], text: str, leaf_docs: List[Document],
+                    leaf_ids: List[str], file_name: str) -> Optional[Dict[str, Any]]:
+        """The parsed document (the loader's view, else the document text) with the span
+        of every leaf that could be placed, keyed by leaf node id. Spans are a console
+        aid: a failure is logged and gives no view, never a failed index."""
+        from src.domain.rag.doc_view import locate_spans, view_from_text
+        try:
+            if view is None:
+                view = view_from_text(text)
+            spans = locate_spans(view, [ld.text for ld in leaf_docs])
+        except Exception as e:
+            logger.warning(f"[DOC_VIEW] {file_name}: chunk spans not computed "
+                           f"(chunks map to pages only): {type(e).__name__}: {e}")
+            return None
+        view["chunks"] = {lid: sp for lid, sp in zip(leaf_ids, spans) if sp}
+        missing = len(leaf_ids) - len(view["chunks"])
+        if missing:
+            logger.info(f"[DOC_VIEW] {file_name}: {missing} of {len(leaf_ids)} chunk(s) have no "
+                        "exact passage in the parsed document (shown by page)")
+        return view
+
     def _count_tokens(self, text: str) -> int:
         """Tokens of ``text`` in the chunk tokenizer of the embedding model (the same
         counter the leaf budgets use)."""
@@ -344,6 +366,9 @@ class HierarchicalIndexer:
         "prefix_failures", "warning"}.
         """
         file_name = document.metadata.get("file_name", "unknown")
+        # The parsed document behind the chunks (doc_view); taken out before splitting
+        # so it is never copied into the leaves' metadata.
+        view = document.metadata.pop("_view", None)
 
         # 1. Split to leaf documents
         leaf_docs = self._split_into_leaf_documents(document)
@@ -380,6 +405,8 @@ class HierarchicalIndexer:
             ld.metadata["chunk_hash"] = chash
             hashes.append(chash)
             leaf_ids.append(leaf_node_id(file_id_meta, chash, occurrence))
+
+        view = self._chunk_view(view, document.text, leaf_docs, leaf_ids, file_name)
 
         # Incremental re-index: an unchanged leaf keeps its prefix (LLM call) and its
         # embedding when they were made by the same prefix generator / embedding model.
@@ -619,4 +646,7 @@ class HierarchicalIndexer:
                 _prefix_warning(n_prefix_failed, n_chunks),
                 fts_warning,
             ),
+            # The parsed document with each leaf's span, for the caller to store next
+            # to the file (doc_view.write_view); None when it could not be built.
+            "view": view,
         }
