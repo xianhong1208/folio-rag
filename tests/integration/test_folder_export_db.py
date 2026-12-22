@@ -224,3 +224,41 @@ def test_a_running_index_job_blocks_the_export(source, tmp_path):
     finally:
         with get_engine().begin() as c:
             c.execute(text('DELETE FROM "IndexJobs" WHERE folder_id = :d'), {"d": source.folder.id})
+
+
+def test_the_parsed_document_view_travels_with_the_export(source, tmp_path):
+    """#84: the view next to a stored file (the parsed document with the chunks' spans) is
+    exported, imported next to the copy's file (node ids are kept, so its spans still
+    name the copy's chunks) and left out of a files-only import, which re-indexes."""
+    from db import admin_stats
+    from src.backup import folder as F
+    from src.backup.archive import read_manifest
+    from src.domain.rag import doc_view
+
+    stored = source.storage.parent / f"storage/sub_itest-folder-owner/{source.folder.name}/{source.fid}"
+    b = doc_view.ViewBuilder()
+    b.add("oolong tea")
+    view = b.build()
+    view["chunks"] = {source.leaf: [0, 10]}
+    assert doc_view.write_view(stored, view)
+
+    exp = F.export_folder(db_url=_url(), storage_root=source.storage, folder_id=source.folder.id,
+                          out_dir=tmp_path / "out", rag_conf=RAG)
+    assert f"files/{source.fid}.view.json.gz" in read_manifest(exp.path, F.FOLDER_EXPORT)["checksums"]
+
+    r = F.import_folder(exp.path, db_url=_url(), storage_root=source.storage, owner=OWNER, rag_conf=RAG)
+    (nfid, path), = _q('SELECT id::text, file_path FROM "Files" WHERE folder_id = :i', i=r.folder_id)
+    copy = doc_view.read_view(source.storage.parent / path)
+    assert copy == view
+    found = admin_stats.leaf_chunks(r.folder_id, nfid)
+    assert [c["node_id"] for c in found["chunks"]] == [source.leaf]
+    payload = doc_view.viewer_payload(copy, found["chunks"])
+    assert payload["chunks"][0]["span"] == [0, 10]
+
+    other = SimpleNamespace(embedding=SimpleNamespace(model="other-embed", dimension=8), profile="cloud",
+                            retrieval=SimpleNamespace(segmenter="bigram"))
+    r2 = F.import_folder(exp.path, db_url=_url(), storage_root=source.storage, owner=OWNER, rag_conf=other,
+                         files_only=True)
+    (path2,), = _q('SELECT file_path FROM "Files" WHERE folder_id = :i', i=r2.folder_id)
+    assert (source.storage.parent / path2).is_file()
+    assert doc_view.read_view(source.storage.parent / path2) is None

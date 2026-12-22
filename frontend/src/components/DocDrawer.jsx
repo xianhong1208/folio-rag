@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Search, X } from 'lucide-react'
+import { Download, Eye, Search, X } from 'lucide-react'
 import { api, post } from '../services/api'
 import { fmtBytes, fmtDate } from '../lib/format'
 import { pillClass, statusLabel } from '../lib/jobs'
 import { parseTags, formatTags, parseMetadata, formatMetadata } from '../lib/docLabels'
 import { docId, fileType } from '../lib/libraryFilters'
 import ChunkText from './ui/ChunkText'
+import ChunkViewer from './ChunkViewer'
 import { snippetPlace } from '../lib/searchView'
 
 // One document of the Library: its details, its tags / metadata / description
@@ -23,6 +24,7 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
   const [msg, setMsg] = useState(null) // { kind: 'ok'|'bad', text }
   const [q, setQ] = useState('')
   const [hits, setHits] = useState(null) // { results, err, running }
+  const [viewing, setViewing] = useState(false) // the side-by-side chunk view is open
   const closeRef = useRef(null)
 
   useEffect(() => {
@@ -41,11 +43,12 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
   }, [id])
 
   useEffect(() => {
+    if (viewing) return // Esc closes the chunk view first
     closeRef.current?.focus()
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, viewing])
 
   const d = full || doc
   const folder = d.folder || {}
@@ -76,6 +79,7 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
 
   return (
     <div className="drawer-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      {viewing && <ChunkViewer folderId={folder.id} fileId={id} fileName={d.name} onClose={() => setViewing(false)} />}
       <div className="drawer" role="dialog" aria-label={'Document ' + d.name}>
         <div className="dr-head">
           <div className="dr-title">
@@ -96,6 +100,8 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
           </dl>
           <div className="dr-actions">
             <a className="btn-ghost sm" href={base + '/download'} target="_blank" rel="noreferrer"><Download size={13} /> Download</a>
+            {full?.status === 'indexed' &&
+              <button className="btn-ghost sm" onClick={() => setViewing(true)}><Eye size={13} /> Chunks</button>}
           </div>
 
           <div className="dr-sec">

@@ -108,7 +108,7 @@ class TestParse:
         full, records = tl.parse(path, "a.pdf", max_tokens=100, warnings=warnings)
         assert "Alpha page text here." in full and "Beta page text here." in full
         assert {r["page_no"] for r in records} == {1}  # small pieces merge from page 1 on
-        assert warnings == {}
+        assert "warning" not in warnings and "missing_pages" not in warnings
 
     def test_each_page_starts_where_it_is(self, tmp_path):
         long = " ".join(f"word{i}" for i in range(60))

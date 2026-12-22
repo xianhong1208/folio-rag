@@ -250,6 +250,23 @@ class RAGIndexingService:
     def __init__(self, ctx: "RAGContext"):
         self._ctx = ctx
 
+    @staticmethod
+    def _store_view(file_path: str, view: Optional[Dict[str, Any]], file_id) -> None:
+        """Write the file's parsed-document view next to it, or remove the old one when
+        this index produced none (it would describe another version of the document).
+        A failed write is logged: the console then maps the chunks to pages only."""
+        from src.domain.rag import doc_view
+        from src.storage.file_storage import FileStorage
+        stored = FileStorage.resolve_path(file_path)
+        try:
+            if view is None:
+                doc_view.remove_view(stored)
+            elif not doc_view.write_view(stored, view):
+                logger.info(f"[DOC_VIEW] file {file_id} is gone; its view was not written")
+        except OSError as e:
+            logger.warning(f"[DOC_VIEW] file {file_id}: view not stored (chunks map to pages "
+                           f"only): {e}")
+
     def _file_still_exists(self, file_id) -> bool:
         """Check whether file_id is still in the Files table (mid-job existence gate).
 
@@ -593,6 +610,11 @@ class RAGIndexingService:
                     msg=f"file {file_id} was deleted during indexing — aborting (gate 3)",
                 )
                 raise RAGFileNotFoundError(file_id=str(file_id))
+
+            # The parsed document with each chunk's span, next to the stored file, for
+            # the console's side-by-side view.
+            await asyncio.to_thread(
+                self._store_view, file_record.file_path, index_stats.pop("view", None), file_id)
 
             # Record index metadata: chunk_size is the leaf size, num_chunks the leaf count
             # (the unit actually retrieved).

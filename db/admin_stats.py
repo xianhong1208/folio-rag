@@ -237,23 +237,35 @@ def chunks_for_file(folder_id: int, file_id: str, limit: int = 500) -> Dict[str,
     server-side vector_table_uuid (not user input). A missing table (not indexed)
     returns an empty list rather than raising.
     """
+    found = leaf_chunks(folder_id, file_id, limit)
+    if found is None:
+        return {"chunks": [], "total": 0, "file_name": None}
+    chunks = [{k: v for k, v in c.items() if k != "node_id"} for c in found["chunks"]]
+    return {"chunks": chunks, "total": len(chunks), "file_name": found["file_name"]}
+
+
+def leaf_chunks(folder_id: int, file_id: str, limit: int = 500) -> Optional[Dict[str, Any]]:
+    """``{"file_name", "file_path", "chunks"}`` for a file of the folder (chunks carry their
+    ``node_id``), or None when the folder or the file in it does not exist."""
     _ensure_bound()
     from sqlalchemy import text
     from db.db import get_engine
     with Session() as s:
         folder = s.get(Folder, folder_id)
         if folder is None:
-            return {"chunks": [], "total": 0, "file_name": None}
+            return None
         table = f"data_{folder_id}_{folder.vector_table_uuid}"
         # The file must belong to this folder (no reading another folder's file name).
-        fidx = s.query(File.file_name).filter(
-            File.id == file_id, File.folder_id == folder_id).scalar()
-        if fidx is None:
-            return {"chunks": [], "total": 0, "file_name": None}
+        found = s.query(File.file_name, File.file_path).filter(
+            File.id == file_id, File.folder_id == folder_id).first()
+        if found is None:
+            return None
+        file_name, file_path = found
+    out: Dict[str, Any] = {"file_name": file_name, "file_path": file_path, "chunks": []}
     try:
         with get_engine().connect() as conn:
             rows = conn.execute(text(
-                f'SELECT text, metadata_ FROM "{table}" '
+                f'SELECT text, metadata_, node_id FROM "{table}" '
                 "WHERE metadata_->>'file_id' = :fid "
                 "AND COALESCE(metadata_->>'node_role', 'leaf') = 'leaf' "
                 "ORDER BY (metadata_->>'chunk_index')::int NULLS LAST "
@@ -262,12 +274,12 @@ def chunks_for_file(folder_id: int, file_id: str, limit: int = 500) -> Dict[str,
             ).fetchall()
     except Exception as e:
         log.warning(f"chunks_for_file: table {table} unavailable: {e}")
-        return {"chunks": [], "total": 0, "file_name": fidx}
-    chunks = []
-    for txt, meta in rows:
+        return out
+    for txt, meta, node_id in rows:
         meta = meta or {}
-        chunks.append({
+        out["chunks"].append({
             "index": meta.get("chunk_index"),
+            "node_id": node_id,
             "text": txt or "",
             "chars": len(txt or ""),
             "headings": meta.get("headings"),
@@ -276,7 +288,7 @@ def chunks_for_file(folder_id: int, file_id: str, limit: int = 500) -> Dict[str,
             # LLM-written situating sentence: retrieval aid, not document text (shown apart)
             "context": meta.get("context_prefix"),
         })
-    return {"chunks": chunks, "total": len(chunks), "file_name": fidx}
+    return out
 
 
 def system_resources() -> Dict[str, Any]:

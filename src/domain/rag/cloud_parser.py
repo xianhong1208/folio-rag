@@ -450,7 +450,8 @@ class CloudDocumentParser:
         from src.domain.rag.docling_loader import chunk_docling_document
         full_text, records = chunk_docling_document(doc, file_name, max_tokens=max_tokens,
                                                     tokenizer=tokenizer,
-                                                    table_max_tokens=table_max_tokens)
+                                                    table_max_tokens=table_max_tokens,
+                                                    report=warnings)
         if warnings is not None and report.failed_pages:
             from src.domain.rag.docling_guard import partial_warning
             warnings["warning"] = partial_warning(sorted(report.failed_pages))
