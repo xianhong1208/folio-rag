@@ -13,7 +13,7 @@ manifest。`main.py restore` 則把封存檔還原到空的資料庫與 `storage
 | 項目 | 內容 |
 |---|---|
 | `database.dump` | Folio 資料庫的 `pg_dump --format=custom`(已壓縮) |
-| `storage/…` | `storage/` 底下的每個檔案:上傳的檔案與主控台的 session 密鑰(不含 Folio 的工作目錄 `storage/.folio-work/`) |
+| `storage/…` | `storage/` 底下的每個檔案:上傳的檔案、各自的解析後文件(`<file id>.view.json.gz`)與主控台的 session 密鑰(不含 Folio 的工作目錄 `storage/.folio-work/`) |
 | `manifest.json` | 封存檔的來源資訊(見下),以及其他每個項目的 SHA-256 |
 
 manifest 記錄了 Folio 版本、資料庫 migration revision、embedding 模型與維度(以及是否被設定頁面
@@ -167,7 +167,8 @@ uv run python main.py import-folder <archive> --owner <sub> --check       # 只�
 
 `folio-folder-<名稱>-<UTC 時間>.tar`(沒有 `--output` / `--dir` 時寫到 `database.backup.dir`)
 裡有 `folder.json`(資料夾、檔案紀錄與索引紀錄)、`chunks.jsonl`(每個 chunk 的文字、metadata、
-向量與關鍵字向量,原樣保存)、`files/` 下的檔案,以及記錄 Folio 版本、embedding 模型與維度、
+向量與關鍵字向量,原樣保存)、`files/` 下的檔案(已索引的檔案旁另有 `<file id>.view.json.gz`:
+[chunk 檢視](console.zh-TW.md#chunk-檢視)用的解析後文件與各 chunk 位置),以及記錄 Folio 版本、embedding 模型與維度、
 斷詞器、數量與每個項目 SHA-256 的 manifest。封存檔裡不會寫是誰的資料夾。匯出在單一交易中讀取,
 資料夾有索引工作在跑時會拒絕。
 

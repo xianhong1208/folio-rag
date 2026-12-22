@@ -46,6 +46,8 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
   內容」。
 - **Contextual retrieval。** 索引時由 LLM 為每個 chunk 寫一句脈絡說明;重新索引改過的檔案時,只重做有變動的
   chunk。以舊版切塊流程或其他 embedding 模型索引的檔案,會標示需要重新索引。
+- **看得到每個 chunk 從哪裡來。** Console 把檔案的 chunk 和 Folio 讀到的文件並排顯示,標出每個 chunk
+  對應的段落,表格也以表格呈現([chunk 檢視](docs/console.zh-TW.md#chunk-檢視))。
 - **每人各自的資料夾。** 你只看得到自己 MCP Gate 帳號的資料夾,MCP、REST 與主控台都一樣。
 - **MCP Gate 的工具核准與存取規則**(選用,需 MCP Gate 1.6):只列出管理員核准過的工具,依 token 套用規則,
   缺少 scope 時回應 step-up 挑戰([工具核准](docs/auth.zh-TW.md#工具核准與存取規則))。

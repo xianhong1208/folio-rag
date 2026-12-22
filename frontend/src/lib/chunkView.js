@@ -42,9 +42,10 @@ export function chunksAt(chunks, a, b) {
 // A block's text cut into plain and highlighted pieces for the selected span.
 export function highlightPieces(block, span) {
   const { start, end, text } = block
-  if (!overlaps(span, start, end)) return [{ text, mark: false }]
-  const a = Math.max(start, span[0]) - start
-  const b = Math.min(end, span[1]) - start
+  if (!span) return [{ text, mark: false }]
+  // A span outside the block leaves an empty highlighted piece, dropped below.
+  const a = Math.min(Math.max(start, span[0]), end) - start
+  const b = Math.max(Math.min(end, span[1]), start) - start
   return [
     { text: text.slice(0, a), mark: false },
     { text: text.slice(a, b), mark: true },

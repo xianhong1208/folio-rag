@@ -37,6 +37,7 @@ describe('spans', () => {
 
   it('finds the chunks holding a click or a selection', () => {
     expect(chunksAt(chunks, 12, 12)).toEqual([chunks[1]])
+    expect(chunksAt(chunks, 10, 10)).toEqual([chunks[1]]) // a click on a chunk's first character
     expect(chunksAt(chunks, 9, 16)).toEqual([chunks[0], chunks[1], chunks[3]])
     expect(chunksAt(chunks, 40, 41)).toEqual([])
   })
@@ -47,6 +48,7 @@ describe('spans', () => {
       { text: 'abc', mark: false }, { text: 'def', mark: true }, { text: 'ghij', mark: false }])
     expect(highlightPieces(block, [0, 200])).toEqual([{ text: 'abcdefghij', mark: true }])
     expect(highlightPieces(block, [0, 50])).toEqual([{ text: 'abcdefghij', mark: false }])
+    expect(highlightPieces(block, [200, 300])).toEqual([{ text: 'abcdefghij', mark: false }])
     expect(highlightPieces(block, null)).toEqual([{ text: 'abcdefghij', mark: false }])
   })
 

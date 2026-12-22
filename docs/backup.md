@@ -15,7 +15,7 @@ For a single folder, see [Exporting and importing one folder](#exporting-and-imp
 | Entry | What it is |
 |---|---|
 | `database.dump` | `pg_dump --format=custom` of Folio's database (compressed) |
-| `storage/…` | every file under `storage/`: the uploaded files and the console session secret (not Folio's scratch directory `storage/.folio-work/`) |
+| `storage/…` | every file under `storage/`: the uploaded files, their parsed-document views (`<file id>.view.json.gz`) and the console session secret (not Folio's scratch directory `storage/.folio-work/`) |
 | `manifest.json` | what the archive was made from (below) and a SHA-256 for every other entry |
 
 The manifest records the Folio version, the database migration revision, the embedding model and
@@ -188,7 +188,8 @@ uv run python main.py import-folder <archive> --owner <sub> --check       # veri
 `folio-folder-<name>-<UTC time>.tar` (written to `database.backup.dir` unless `--output` / `--dir`
 say otherwise) holds `folder.json` (the folder, its file records and index records), `chunks.jsonl`
 (every chunk with its text, metadata, vector and keyword vector, as stored), the stored files under
-`files/`, and a manifest with the Folio version, the embedding model and dimension, the segmenter,
+`files/` (with `<file id>.view.json.gz` beside an indexed file: the parsed document with the chunks'
+spans for the [chunk view](console.md#the-chunk-view)), and a manifest with the Folio version, the embedding model and dimension, the segmenter,
 the counts and a SHA-256 for every entry. It does not say whose folder it was. The export reads
 everything in one transaction and is refused while an index job runs on the folder.
 

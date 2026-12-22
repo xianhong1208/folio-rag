@@ -26,8 +26,8 @@ Paste the token on the login screen. Folders created before 1.4.1 belong to the 
 | Page | What you do there |
 |------|-------------------|
 | **Overview** | The live retrieval pipeline, corpus readouts, index health, and model-service status. |
-| **Library** | Every document of all your folders in one table, paginated on the server (sort by name, upload date or size). A **filter rail** narrows it: tags with document counts (click to toggle; *any* or *all*), folders, file type, upload date range, part of the name, and metadata conditions (key, operator — `=`, *one of*, `≥`, `≤`, *is set*, *is not set* — and value). Active filters show as chips above the table (click one to remove it), and the whole view lives in the URL, so it can be bookmarked or shared. Type in **search inside documents** to rank the same filtered documents by content instead (their best passage, hits and score, the top 50); clear it to get the list back. **Select** rows (across pages) to add or remove tags or set or clear a metadata key on all of them at once, with progress and a per-document error list. **Click a row** for its panel: folder (a link to it), type, size, index status, dates, editable tags, metadata and description, a download, and a search inside just that document. On a phone the rail opens from a *Filters* button. See [below](#the-library). |
-| **Folders** | Create folders (owned by you); open one to upload files (with tags), give a file tags and metadata (the tag button on its row), watch per-file index status, view chunks (with the AI context line shown apart from the document text), reindex, or delete. **Export** downloads a folder as one archive and **Import** brings one back as a new folder of yours ([details](backup.md#in-the-console)). Files indexed by an older chunking pipeline, or with another embedding model than the configured one, show **Re-index recommended**; the folder list counts them per folder (**N stale**) with a one-click re-index. |
+| **Library** | Every document of all your folders in one table, paginated on the server (sort by name, upload date or size). A **filter rail** narrows it: tags with document counts (click to toggle; *any* or *all*), folders, file type, upload date range, part of the name, and metadata conditions (key, operator — `=`, *one of*, `≥`, `≤`, *is set*, *is not set* — and value). Active filters show as chips above the table (click one to remove it), and the whole view lives in the URL, so it can be bookmarked or shared. Type in **search inside documents** to rank the same filtered documents by content instead (their best passage, hits and score, the top 50); clear it to get the list back. **Select** rows (across pages) to add or remove tags or set or clear a metadata key on all of them at once, with progress and a per-document error list. **Click a row** for its panel: folder (a link to it), type, size, index status, dates, editable tags, metadata and description, a download, a search inside just that document, and **Chunks** (the [chunk view](#the-chunk-view)). On a phone the rail opens from a *Filters* button. See [below](#the-library). |
+| **Folders** | Create folders (owned by you); open one to upload files (with tags), give a file tags and metadata (the tag button on its row), watch per-file index status, view chunks next to the document they came from ([chunk view](#the-chunk-view); the AI context line is shown apart from the document text), reindex, or delete. **Export** downloads a folder as one archive and **Import** brings one back as a new folder of yours ([details](backup.md#in-the-console)). Files indexed by an older chunking pipeline, or with another embedding model than the configured one, show **Re-index recommended**; the folder list counts them per folder (**N stale**) with a one-click re-index. |
 | **Search Playground** | Run a live query against a folder and see the **per-signal retrieval trace** — Vector · BM25 · Hybrid · Rerank ranks side by side — plus an optional RAG answer. **Filters** opens the Library's tag, metadata and (with All folders) folder filters; they apply to every search on the page. Pick **All folders** to search every folder at once (each hit shows its folder; folders that were not searched are listed with the reason), and switch **Passages / Documents** to see ranked documents with their best passages instead. The answer and the trace need one folder and passages. |
 | **Index Jobs** | Live stream of indexing jobs with progress; cancel a running job. |
 | **Query Analytics** | Volume, latency, zero-result rate, top queries and knowledge gaps. |
@@ -54,6 +54,29 @@ working, and `/folders?folder=<id>` opens one folder.
   Tag counts and metadata keys refresh afterwards.
 - **Search inside this document** runs the folder's search with `filters.file_ids` set to that one
   document.
+
+## The chunk view
+
+A file's eye button in **Folders** (or **Chunks** in a Library document's panel) opens its chunks
+next to the document they came from.
+
+- **Left: the document as Folio read it** — the text every chunk was cut from, with its headings,
+  page marks (PDFs, xlsx sheets) and tables. Tables are drawn from their stored structure: rows,
+  columns, merged cells and header rows.
+- **Right: the chunks**, in order, each with its page, heading path and AI context line.
+- **Select a chunk** and the document scrolls to its passage and highlights it (for a table, its rows).
+  **Click or select text in the document** and the bar on top names the chunk(s) that hold it.
+- **A table split over several chunks** shows, in each chunk, the header row and that chunk's rows,
+  marked *Table · part 2 of 7*. Every data row is in exactly one part.
+- **Large documents** come in parts of about 200,000 characters; *Earlier part* / *Later part* move
+  through them, and selecting a chunk loads the part that holds it.
+- **On a phone** the document and the chunks are two tabs; picking a chunk shows its passage.
+
+Indexing stores the parsed document with each chunk's span. A chunk whose passage cannot be found
+exactly is marked *page only* rather than given a guessed place. **Files indexed before Folio 1.7**
+have no stored document: the view says so, lists their pages (when the format has pages) with the
+chunks on each, and offers **Re-index this file**, which gives exact passages. Search and the chunk
+list work the same for those files either way.
 
 ## Re-indexing after an upgrade
 

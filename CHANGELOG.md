@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Side-by-side chunk view (#84).** The console's chunk viewer (a file's eye button in Folders, and **Chunks** in a Library document's panel) shows the document as Folio read it on the left and the file's chunks on the right. Selecting a chunk scrolls the document to its passage and highlights it; clicking or selecting text in the document lists the chunk(s) that hold it. Tables are drawn as tables on both sides from their stored structure (rows, columns, merged cells, header rows), not rebuilt from the chunk text; a table split over several chunks shows each chunk's rows, marked "part 2 of 7". On a phone the two sides are tabs. New endpoint `GET /api/admin/folders/{id}/files/{file_id}/view?start=` (console session, owner-checked like the chunk list); the document comes in windows of about 200,000 characters.
+- Indexing keeps, next to each stored file, `<file id>.view.json.gz`: the parsed document, each table's structure and each chunk's character span in it. A span is kept only when the passage, whitespace and heading lines aside, equals the chunk text; a chunk that cannot be placed is shown by page. No database migration; chunk rows and search are unchanged. Backups carry the file (it is under `storage/`), deleting a file or folder removes it, and a folder export ships it as `files/<file id>.view.json.gz` (an older Folio importing the archive ignores it).
+
+### Upgrade notes
+- Files indexed before this version have no view file: the chunk viewer says so, maps their chunks to pages only, and offers **Re-index this file**. Their search and chunk list work as before; re-indexing is incremental and reuses the stored prefixes and embeddings.
+
 ## [1.6.1] — 2026-12-22
 
 ### Security
