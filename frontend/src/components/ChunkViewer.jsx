@@ -98,7 +98,7 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
   const [err, setErr] = useState(null)
   const [sel, setSel] = useState(null) // selected chunk index
   const [found, setFound] = useState(null) // { indexes } chunks holding the text picked on the left
-  const [tab, setTab] = useState('doc') // narrow screens: which side is shown
+  const [tab, setTab] = useState('chunks') // narrow screens: which side is shown (pick a chunk first)
   const [loadingWin, setLoadingWin] = useState(false)
   const docRef = useRef(null)
   const listRef = useRef(null)
