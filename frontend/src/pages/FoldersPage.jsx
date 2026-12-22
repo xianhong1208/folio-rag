@@ -13,6 +13,7 @@ import { useToast } from '../contexts/ToastContext'
 import ImportFolderDialog from '../components/ImportFolderDialog'
 import { exportProblem, importSummary, importWarnings, needsIndexAfterImport } from '../lib/folderArchive'
 import { parseTags, formatTags, parseMetadata, formatMetadata } from '../lib/docLabels'
+import { editedTotal, reindexEditsConfirm } from '../lib/chunkEdit'
 
 function statusPill(s) {
   return <span className={'pill ' + pillClass(s)}>{statusLabel(s)}</span>
@@ -114,13 +115,24 @@ export default function FoldersPage() {
   // One background job for the whole selection (it queues behind a running job). Re-indexing
   // is incremental: unchanged chunks keep their prefix and embedding.
   const selectStale = () => setSel(new Set((files || []).filter(needsReindex).map((f) => f.id)))
+  // A re-index rebuilds chunks from the document, replacing chunks edited by hand: say how
+  // many and ask first. ids == null: the whole folder.
+  const okToDropEdits = async (folderId, ids) => {
+    const r = await get(`/api/admin/manage/folders/${folderId}/edited-chunks`)
+    const ask = reindexEditsConfirm(editedTotal(r.data, ids))
+    return !ask || confirm(ask)
+  }
   const bulkReindex = async () => {
     const ids = [...sel]
-    try { const r = await post(`/api/admin/manage/folders/${cur.id}/retry`, { file_ids: ids }); toast(r.message || `Reindexing ${ids.length} file(s)`, 'ok'); setSel(new Set()); kickPoll() }
+    try {
+      if (!(await okToDropEdits(cur.id, ids))) return
+      const r = await post(`/api/admin/manage/folders/${cur.id}/retry`, { file_ids: ids }); toast(r.message || `Reindexing ${ids.length} file(s)`, 'ok'); setSel(new Set()); kickPoll() }
     catch (e) { toast('Reindex failed: ' + e.message, 'bad') }
   }
   const retryFile = async (f) => {
-    try { const r = await post(`/api/admin/manage/folders/${cur.id}/files/${f.id}/retry`, {}); toast(r.message || 'Reindex started', 'ok'); kickPoll() }
+    try {
+      if (!(await okToDropEdits(cur.id, [f.id]))) return
+      const r = await post(`/api/admin/manage/folders/${cur.id}/files/${f.id}/retry`, {}); toast(r.message || 'Reindex started', 'ok'); kickPoll() }
     catch (e) { toast('Retry failed: ' + e.message, 'bad') }
   }
   const cancelFile = async (f) => {
@@ -163,13 +175,16 @@ export default function FoldersPage() {
       const r = await get(`/api/admin/folders/${f.id}/files`)
       const ids = staleFileIds(r.data.files)
       if (!ids.length) { toast('No files need re-indexing', 'ok'); return }
+      if (!(await okToDropEdits(f.id, ids))) return
       for (const b of batches(ids)) await post(`/api/admin/manage/folders/${f.id}/retry`, { file_ids: b })
       toast(`Re-indexing ${ids.length} stale file(s) in "${f.name}"`, 'ok')
     } catch (e) { toast('Reindex failed: ' + e.message, 'bad') }
     finally { setStaleBusy(null); loadFolders() }
   }
   const reindexFolder = async (fid, skip) => {
-    try { const r = await post(`/api/admin/manage/folders/${fid}/index`, { skip_existing: skip }); toast(r.message || 'Indexing started', 'ok'); kickPoll() }
+    try {
+      if (!skip && !(await okToDropEdits(fid, null))) return
+      const r = await post(`/api/admin/manage/folders/${fid}/index`, { skip_existing: skip }); toast(r.message || 'Indexing started', 'ok'); kickPoll() }
     catch (e) { toast('Reindex failed: ' + e.message, 'bad') }
   }
   // Rebuild FTS runs as a background job; poll it for "files done / total".

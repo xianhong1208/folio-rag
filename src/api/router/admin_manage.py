@@ -275,6 +275,53 @@ async def admin_job_status(folder_id: int, job_id: str, ident: ConsoleIdentity =
     return {"data": st, "message": "ok"}
 
 
+class ChunkEditRequest(BaseModel):
+    """New text and context sentence of one chunk; an empty context removes it."""
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    context: str = ""
+
+
+@router.patch("/api/admin/manage/folders/{folder_id}/files/{file_id}/chunks/{node_id}")
+async def admin_edit_chunk(folder_id: int, file_id: UUID, node_id: str,
+                           body: ChunkEditRequest = Body(..., examples=[{"text": "…", "context": "…"}]),
+                           ident: ConsoleIdentity = _Session):
+    """Edit one chunk's text and context sentence in place (#86).
+
+    The chunk is re-embedded (with the model the file was indexed with; 409
+    ``embedding_model_changed`` when another one is configured) and its keyword entry
+    rebuilt, so search finds the new text at once. The chunk is marked edited (who,
+    when); re-indexing the file replaces it with the document's text again.
+    Errors: 404 ``chunk_not_found``, 409 ``file_not_indexed`` /
+    ``embedding_model_changed`` / ``embedding_dimension_mismatch``, 422 ``empty_text``.
+    """
+    folder, _ = _owner(folder_id, ident)
+    from src.adapter.rag import get_rag_adapter
+    from src.domain.rag.chunk_edit import ChunkEditError
+    try:
+        chunk = await get_rag_adapter().edit_chunk(
+            folder=folder, file_id=str(file_id), node_id=node_id, text=body.text,
+            context=body.context, editor=ident.sub)
+    except ChunkEditError as e:
+        raise HTTPException(e.status, {"error": e.code, "error_description": e.message})
+    return {"data": chunk, "message": "Chunk saved"}
+
+
+@router.get("/api/admin/manage/folders/{folder_id}/edited-chunks")
+async def admin_edited_chunks(folder_id: int, ident: ConsoleIdentity = _Session):
+    """How many chunks of each file were edited in the console — what a re-index would
+    replace. ``{"files": {file_id: n}, "total": n}``."""
+    folder, _ = _owner(folder_id, ident)
+    from starlette.concurrency import run_in_threadpool
+    from db.db import get_engine
+    from src.domain.rag.chunk_edit import edited_counts
+    from src.domain.rag.vector_store_manager import VectorStoreManager
+    table = VectorStoreManager.physical_table_name(folder_id, folder.vector_table_uuid)
+    files = await run_in_threadpool(edited_counts, get_engine(), table)
+    return {"data": {"files": files, "total": sum(files.values())}, "message": "ok"}
+
+
 def _files_in_folder(folder_id: int, file_ids) -> list:
     """Resolve file ids that must all live in ``folder_id`` — 404 on the first that doesn't.
 

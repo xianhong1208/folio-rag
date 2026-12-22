@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { RotateCcw, X } from 'lucide-react'
-import { get } from '../services/api'
+import { Pencil, RotateCcw, X } from 'lucide-react'
+import { api, get } from '../services/api'
 import ChunkText, { ContentBadge } from './ui/ChunkText'
 import EmptyState from './ui/EmptyState'
 import { COLUMN_HEADER, ROW_HEADER, chunksAt, highlightPieces, inWindow, pageGroups, partLabel, rowsInSpan, tableGrid } from '../lib/chunkView'
+import { applySaved, editPayload, editedLabel, isDirty } from '../lib/chunkEdit'
 
 // A file's chunks next to the document they came from (#84). Left: the parsed document
 // as Folio read it, tables drawn from their stored structure. Right: the chunks.
 // Selecting a chunk scrolls the left side to its passage and highlights it; selecting
 // or clicking text on the left lists the chunk(s) that hold it. Files indexed before
 // Folio kept the parsed document come back in page-only mode.
+// A chunk's text and context can be edited in place (#86): saving re-embeds that chunk.
 
 function StructTable({ table, rows, marked, className }) {
   const header = table.header_rows || 0
@@ -93,6 +95,35 @@ function pointEnd(node) {
   return el ? Number(el.dataset.end) : null
 }
 
+// In-place editor for one chunk: its context sentence and its text.
+function ChunkEditor({ draft, chunk, onChange, onCancel, onSave }) {
+  const payload = editPayload(draft)
+  const dirty = isDirty(draft, chunk)
+  // Keys stay in the editor (Enter must not re-pick the row); Escape cancels the edit.
+  const onKey = (e) => {
+    e.stopPropagation()
+    if (e.key === 'Escape' && !draft.saving) onCancel()
+  }
+  return (
+    <div className="cv-edit" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
+      <label htmlFor="cv-edit-context">Context</label>
+      <div className="cv-sub">Read by search together with the text; not part of the document. Leave empty for none.</div>
+      <textarea id="cv-edit-context" rows={3} value={draft.context} disabled={draft.saving}
+        onChange={(e) => onChange({ context: e.target.value })} />
+      <label htmlFor="cv-edit-text">Text</label>
+      <textarea id="cv-edit-text" rows={9} value={draft.text} disabled={draft.saving} autoFocus
+        onChange={(e) => onChange({ text: e.target.value })} />
+      {draft.err ? <div className="cv-edit-msg bad" role="alert">{draft.err}</div>
+        : !payload ? <div className="cv-edit-msg bad">The text cannot be empty.</div>
+          : <div className="cv-edit-msg">Saving re-embeds this chunk; search uses the new text at once. Re-indexing the file replaces it with the document's text again.</div>}
+      <div className="cv-edit-foot">
+        <button className="btn-ghost sm" onClick={onCancel} disabled={draft.saving}>Cancel</button>
+        <button className="btn-cyber sm" onClick={onSave} disabled={!payload || !dirty || draft.saving}>{draft.saving ? 'Saving…' : 'Save'}</button>
+      </div>
+    </div>
+  )
+}
+
 export default function ChunkViewer({ folderId, fileId, fileName, onClose, onReindex }) {
   const [data, setData] = useState(null) // the /view payload
   const [err, setErr] = useState(null)
@@ -100,6 +131,9 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
   const [found, setFound] = useState(null) // { indexes } chunks holding the text picked on the left
   const [tab, setTab] = useState('chunks') // narrow screens: which side is shown (pick a chunk first)
   const [loadingWin, setLoadingWin] = useState(false)
+  const [editing, setEditing] = useState(null) // { i, text, context, saving, err } while a chunk is edited
+  const editingRef = useRef(null)
+  editingRef.current = editing
   const docRef = useRef(null)
   const listRef = useRef(null)
   const scrollDoc = useRef(false)
@@ -111,13 +145,18 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
 
   useEffect(() => {
     let alive = true
-    setData(null); setErr(null); setSel(null); setFound(null)
+    setData(null); setErr(null); setSel(null); setFound(null); setEditing(null)
     load(0).then((d) => { if (alive) setData(d) }).catch((e) => { if (alive) setErr(e.message) })
     return () => { alive = false }
   }, [load])
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    // Escape leaves the editor first (unless it is saving), then closes the view.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      if (editingRef.current) { if (!editingRef.current.saving) setEditing(null); return }
+      onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
@@ -135,13 +174,35 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
     setLoadingWin(false)
   }
 
-  const pick = async (i) => {
+  const pick = async (i, { stay = false } = {}) => {
     setSel(i)
     setFound(null)
     const c = chunks[i]
-    if (narrow()) setTab('doc')
+    if (narrow()) {
+      if (stay) return
+      setTab('doc')
+    }
     scrollDoc.current = true
     if (c?.span && win && !inWindow(win, c.span)) await moveWindow(c.span[0])
+  }
+
+  const startEdit = (i) => {
+    const c = chunks[i]
+    setEditing({ i, text: c.text || '', context: c.context || '', saving: false, err: null })
+    pick(i, { stay: true })
+  }
+  const saveEdit = async () => {
+    const d = editing
+    const body = editPayload(d)
+    if (!body) return
+    setEditing({ ...d, saving: true, err: null })
+    try {
+      const r = await api('PATCH', `/api/admin/manage/folders/${folderId}/files/${encodeURIComponent(fileId)}/chunks/${encodeURIComponent(chunks[d.i].node_id)}`, body)
+      setData((cur) => ({ ...cur, chunks: cur.chunks.map((c, j) => (j === d.i ? applySaved(c, r.data) : c)) }))
+      setEditing(null)
+    } catch (e) {
+      setEditing({ ...d, saving: false, err: e.message })
+    }
   }
 
   // After a chunk is picked, bring its passage (or page) into view on the left.
@@ -254,18 +315,32 @@ export default function ChunkViewer({ folderId, fileId, fileName, onClose, onRei
                   </section>
                   <section className="cv-list" aria-label="Chunks" ref={listRef}>
                     {chunks.map((c, i) => (
-                      <div key={i} data-chunk={i} className={'chunk-row cv-chunk' + (i === sel ? ' on' : '')}
+                      <div key={i} data-chunk={i} className={'chunk-row cv-chunk' + (i === sel ? ' on' : '') + (editing?.i === i ? ' editing' : '')}
                         role="button" tabIndex={0} aria-pressed={i === sel}
-                        onClick={() => pick(i)} onKeyDown={(e) => { if (e.key === 'Enter') pick(i) }}>
+                        onClick={() => { if (editing?.i !== i) pick(i) }} onKeyDown={(e) => { if (e.key === 'Enter' && editing?.i !== i) pick(i) }}>
                         <div className="c-head">
                           <span className="c-idx">#{i + 1}</span>
                           {c.page != null && <span className="c-meta">p. {c.page}</span>}
                           {c.headings?.length ? <span className="c-meta cv-crumb">{c.headings.join(' › ')}</span> : null}
                           <ContentBadge type={c.content_type} />
                           {data.mode === 'passages' && !c.span && <span className="c-meta cv-nospan" title="Its passage could not be placed exactly; it is shown by page">page only</span>}
+                          {c.edited_at && <span className="cv-edited" title={editedLabel(c) + ' — differs from the document until the file is re-indexed'}>edited</span>}
+                          {editing?.i !== i && c.node_id && (
+                            <button className="act-btn cv-edit-btn" title="Edit this chunk" aria-label={`Edit chunk ${i + 1}`} disabled={!!editing}
+                              onClick={(e) => { e.stopPropagation(); startEdit(i) }} onKeyDown={(e) => e.stopPropagation()}><Pencil size={13} /></button>
+                          )}
                         </div>
-                        {c.context && <div className="c-context" title="Generated by the LLM at index time to help retrieval — not part of the document">AI context · {c.context}</div>}
-                        {c.segments ? <Segments segments={c.segments} /> : <ChunkText text={c.text} contentType={c.content_type} className="c-text" />}
+                        {editing?.i === i ? (
+                          <ChunkEditor draft={editing} chunk={c} onChange={(p) => setEditing((d) => ({ ...d, ...p, err: null }))}
+                            onCancel={() => setEditing(null)} onSave={saveEdit} />
+                        ) : (
+                          <>
+                            {c.edited_at && i === sel && <div className="cv-sub cv-edited-note">{editedLabel(c)}. The document passage on the left is what it was made from.</div>}
+                            {c.context && <div className="c-context" title={c.edited_at ? 'Context for retrieval — not part of the document' : 'Generated by the LLM at index time to help retrieval — not part of the document'}>{c.edited_at ? 'Context' : 'AI context'} · {c.context}</div>}
+                            {c.context_shortened && <div className="cv-sub cv-edited-note">The context was shortened to fit the embedding model's input.</div>}
+                            {c.segments && !c.edited_at ? <Segments segments={c.segments} /> : <ChunkText text={c.text} contentType={c.content_type} className="c-text" />}
+                          </>
+                        )}
                       </div>
                     ))}
                   </section>

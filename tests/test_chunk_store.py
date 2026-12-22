@@ -17,8 +17,8 @@ class _Conn:
         self.log.append((sql, params))
         if "pg_attribute" in sql:
             return SimpleNamespace(scalar=lambda: self.generated)
-        if sql.startswith("DELETE"):
-            return SimpleNamespace(rowcount=3)
+        if sql.startswith("DELETE"):  # three old rows; the second one was edited by a person
+            return SimpleNamespace(rowcount=3, fetchall=lambda: [(False,), (True,), (False,)])
         return SimpleNamespace(rowcount=len(params or []))
 
     def commit(self):
@@ -134,3 +134,11 @@ def test_unsegmented_write_never_stamps(monkeypatch):
     cs.replace_file_chunks(store, "f", _nodes(), {}, "english", engine=eng, table="t",
                            segmenter_name="ckip")
     assert calls == []
+
+
+def test_replace_reports_how_many_edited_chunks_it_removed():
+    eng = _Engine(generated="")
+    store = SimpleNamespace(flat_metadata=False)
+    report = {}
+    cs.replace_file_chunks(store, "f", _nodes(), {}, "english", engine=eng, table="t", report=report)
+    assert report == {"edited_replaced": 1}

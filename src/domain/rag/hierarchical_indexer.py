@@ -242,18 +242,11 @@ class HierarchicalIndexer:
                               prefixes: List[Optional[str]], file_name: str) -> None:
         """Shorten breadcrumbs / prefixes in place so every leaf's embedding input fits
         ``rag.embedding.max_input_tokens`` (special tokens and passage_prefix included)."""
-        limit = _embedding_input_limit()
-        model = self._embed_model if self._embed_model is not None else Settings.embed_model
-        passage = getattr(model, "_passage_prefix", "") or ""
-
-        def count(text: str) -> int:
-            return self._count_tokens(passage + text) + 2  # + <s> </s>
-
         adjusted = 0
         for i, ld in enumerate(leaf_docs):
             crumb = ld.metadata.get("breadcrumb") or ""
             prefix = prefixes[i] or ""
-            new_prefix, new_crumb = fit_retrieval_text(prefix, crumb, ld.text, count, limit)
+            new_prefix, new_crumb = self.fit_leaf(prefix, crumb, ld.text)
             if (new_prefix, new_crumb) == (prefix, crumb):
                 continue
             adjusted += 1
@@ -263,7 +256,26 @@ class HierarchicalIndexer:
         if adjusted:
             logger.info(
                 f"{file_name}: shortened the breadcrumb / prefix of {adjusted} leaf(s) to fit "
-                f"the {limit}-token embedding window")
+                f"the {_embedding_input_limit()}-token embedding window")
+
+    def embed_model(self):
+        """The embedding model indexing uses: the injected one, else the global one."""
+        return self._embed_model if self._embed_model is not None else Settings.embed_model
+
+    def leaf_breadcrumb(self, file_name: Optional[str], headings: Any) -> str:
+        """A leaf's breadcrumb as indexing first builds it (before the window fit)."""
+        return cap_breadcrumb(breadcrumb(file_name, headings), self._count_tokens)
+
+    def fit_leaf(self, prefix: Optional[str], crumb: Optional[str], text: str) -> tuple:
+        """(prefix, crumb) shortened so passage_prefix + prefix + breadcrumb + text fits
+        ``rag.embedding.max_input_tokens`` (special tokens included); never cuts ``text``."""
+        limit = _embedding_input_limit()
+        passage = getattr(self.embed_model(), "_passage_prefix", "") or ""
+
+        def count(t: str) -> int:
+            return self._count_tokens(passage + t) + 2  # + <s> </s>
+
+        return fit_retrieval_text(prefix or "", crumb or "", text, count, limit)
 
     @staticmethod
     def _flag_fts_rebuild(vector_store, file_name: str, segmenter_name: Optional[str]) -> str:
@@ -363,7 +375,7 @@ class HierarchicalIndexer:
         file's rows are swapped in one transaction.
 
         Returns {"leaves", "parents", "llm_calls", "embedded", "pipeline_version",
-        "prefix_failures", "warning"}.
+        "prefix_failures", "edited_replaced", "warning", "view"}.
         """
         file_name = document.metadata.get("file_name", "unknown")
         # The parsed document behind the chunks (doc_view); taken out before splitting
@@ -396,8 +408,7 @@ class HierarchicalIndexer:
         leaf_ids: List[str] = []
         seen_hashes: Dict[str, int] = {}
         for ld in leaf_docs:
-            crumb = cap_breadcrumb(breadcrumb(file_name, ld.metadata.get("headings")),
-                                   self._count_tokens)
+            crumb = self.leaf_breadcrumb(file_name, ld.metadata.get("headings"))
             chash = chunk_hash(ld.text, crumb)
             occurrence = seen_hashes.get(chash, 0)
             seen_hashes[chash] = occurrence + 1
@@ -506,7 +517,7 @@ class HierarchicalIndexer:
 
         # 4. Embed leaves only (parents stay un-embedded); prefer the injected
         # embed_model, falling back to the global one only when not injected.
-        embed_model = self._embed_model if self._embed_model is not None else Settings.embed_model
+        embed_model = self.embed_model()
         if embed_model is None:
             raise RuntimeError("Embedding model not configured (neither injected nor global)")
         emb_key = embedding_key(embed_model)
@@ -598,9 +609,10 @@ class HierarchicalIndexer:
                     return out
         # _to_thread_protected (not a bare to_thread) so on cancel the write finishes
         # rather than leaving an orphan insert racing DROP TABLE.
-        write = replace_file_chunks
+        write_report: Dict[str, Any] = {}
+        write = functools.partial(replace_file_chunks, report=write_report)
         if segmenter_name:
-            write = functools.partial(replace_file_chunks, segmenter_name=segmenter_name)
+            write = functools.partial(write, segmenter_name=segmenter_name)
         await _to_thread_protected(
             write, vector_store, file_id_meta, all_nodes,
             search_texts, tsv_config, segment,
@@ -639,6 +651,8 @@ class HierarchicalIndexer:
             "embedded": n_leaves,
             "pipeline_version": CHUNK_PIPELINE_VERSION,
             "prefix_failures": n_prefix_failed,
+            # Chunks a person had edited in the console that this write replaced.
+            "edited_replaced": write_report.get("edited_replaced", 0),
             # Caveats for the file record: pages the parser could not read, chunks that
             # are indexed without their contextual prefix.
             "warning": _join_warnings(

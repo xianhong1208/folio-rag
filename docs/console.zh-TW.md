@@ -64,6 +64,20 @@
 
 索引時會一併存下解析後的文件與每個 chunk 的位置。找不到精確段落的 chunk 會標示 *page only*,不會給一個猜的位置。**Folio 1.7 之前索引的檔案**沒有存下文件:檢視畫面會說明這一點,列出頁面(格式有頁碼時)與每頁的 chunk,並提供 **Re-index this file**,重新索引後就有精確段落。這些檔案的搜尋與 chunk 列表不受影響。
 
+### 編輯 chunk
+
+按 chunk 上的鉛筆圖示就能編輯它的 **context**(搜尋時跟 chunk 一起讀的那句說明;由模型產生的就是 *AI context*)和 **text**。按 **Save** 會把兩者寫回 chunk 自己那一列,並在同一個交易裡更新它的向量與關鍵字索引,所以搜尋立刻找得到新文字,也不會再命中舊文字。資料夾的搜尋快取會一併清掉。
+
+- 向量的算法和索引時一樣:context、檔名與標題路徑,再加上文字,並使用這個檔案索引時的 embedding 模型。如果現在設定的是別的模型,編輯會被拒絕(`embedding_model_changed`),請先重新索引這個檔案。context 加上文字超出模型的輸入長度時,會像索引時一樣把 context 截短,畫面上也會註明。
+- 編輯過的 chunk 會標示 **edited**(誰、什麼時候)。左邊仍標出它原本的段落:文件本身沒有改,所以左邊顯示的是這個 chunk 當初的來源。
+- auto-merging 可能改回傳的較大區塊,會用它底下的 chunk 重新組成,所以也會是新文字。
+- 表格 chunk 也能編輯:改的是它的文字,左邊畫出的表格不會變。
+- 文字不能是空的。編輯不保留歷史版本,再存一次就會取代上一次的內容。
+
+**重新索引會蓋掉編輯。** 重新索引會從文件重建檔案的 chunk,編輯過的 chunk 會變回文件原文與模型產生的 context。主控台在每一種重新索引之前(檔案列的重新索引按鈕、*Reindex selected*、*Reindex Folder*、重建過期檔案)都會先算出會被蓋掉的編輯數量,並請你確認。重新索引蓋掉了編輯時,不論是誰啟動的,檔案的警告都會寫明(*Re-indexing replaced N edited chunk(s)*),透過 REST API 或 MCP 的重新索引也會留下這筆紀錄。透過 REST API 執行的 *Reindex Folder* 會先刪掉資料夾的資料表,因此蓋掉的編輯不會被計數。
+
+API:`PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}`,內容為 `{"text": "…", "context": "…"}`(`node_id` 來自 `/view` 端點);`GET /api/admin/manage/folders/{id}/edited-chunks` 回傳每個檔案編輯過的 chunk 數。
+
 ## 升級後重新索引
 
 切塊流程的版本逐檔記錄。以舊版流程索引的檔案照常可用,但資料夾檢視會標示 **Re-index recommended**(`GET /api/rag/file/{id}/index/status` 也會回 `reindex_recommended: true`)。按該列的重新索引按鈕,或用標題列的連結一次選取所有這類檔案,再按 *Reindex selected*。之後逐檔重新索引都是增量的;*Reindex Folder* 則會刪掉資料夾的資料表、全部重建。

@@ -8,6 +8,7 @@ rag_indexing, rag_query, and rag_maintenance.
 from typing import Any, Dict, List, Optional
 
 
+from src.adapter.chunk_edit import ChunkEditService
 from src.adapter.model import RAGQueryResult
 from src.adapter.rag_context import RAGContext
 from src.adapter.rag_indexing import RAGIndexingService
@@ -39,6 +40,7 @@ class RAGAdapter:
         self._indexing = RAGIndexingService(self._ctx)
         self._query_svc = RAGQueryService(self._ctx)
         self._maintenance = RAGMaintenanceService(self._ctx)
+        self._chunk_edit = ChunkEditService(self._ctx)
 
     async def index_document(
         self,
@@ -63,6 +65,13 @@ class RAGAdapter:
             folder_id_override=folder_id_override,
             force=force,
         )
+
+    async def edit_chunk(self, *, folder: Any, file_id: str, node_id: str, text: str,
+                         context: str, editor: Optional[str]) -> Dict[str, Any]:
+        """Delegates to ChunkEditService — edit one chunk's text and context in place."""
+        return await self._chunk_edit.edit_chunk(
+            folder=folder, file_id=file_id, node_id=node_id, text=text, context=context,
+            editor=editor)
 
     async def index_folder(
         self,

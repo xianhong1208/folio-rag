@@ -576,6 +576,14 @@ class RAGIndexingService:
             num_leaves = index_stats.get("leaves", 0)
             num_parents = index_stats.get("parents", 0)
             index_warning = index_stats.get("warning")
+            # The re-index replaced chunks a person had edited (chunk_edit): say so on the
+            # file. The console asks before its re-indexes; REST and MCP callers do not, and
+            # this note is how their re-index's effect shows up.
+            edited = index_stats.get("edited_replaced") or 0
+            if edited:
+                lost = (f"Re-indexing replaced {edited} edited chunk(s); "
+                        "their edits are gone")
+                index_warning = f"{index_warning}; {lost}" if index_warning else lost
 
             log_op(
                 logger, "INDEX_DONE",

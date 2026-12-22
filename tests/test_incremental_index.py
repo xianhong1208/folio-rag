@@ -48,7 +48,7 @@ class _Store:
                 }
         return out
 
-    def replace(self, vector_store, file_id, nodes, search_texts, cfg, segment):
+    def replace(self, vector_store, file_id, nodes, search_texts, cfg, segment, report=None):
         self.rows[file_id] = list(nodes)
         self.search_texts = search_texts
         return len(nodes)
@@ -170,7 +170,7 @@ async def test_segmented_mode_uses_the_configured_segmenter_and_stamps(env, monk
     """Indexing writes the tsv with the same segmenter as Rebuild FTS and names it."""
     seen = {}
 
-    def _replace(vector_store, file_id, nodes, search_texts, cfg, segment, segmenter_name=None):
+    def _replace(vector_store, file_id, nodes, search_texts, cfg, segment, segmenter_name=None, report=None):
         seen.update(cfg=cfg, segment=segment, name=segmenter_name)
         return len(nodes)
 
@@ -318,7 +318,7 @@ class _ReportingSeg:
 async def test_segmenter_fallback_flags_rebuild_fts(env, monkeypatch, fail):
     stamps, seen = [], {}
 
-    def _replace(vector_store, file_id, nodes, search_texts, cfg, segment, segmenter_name=None):
+    def _replace(vector_store, file_id, nodes, search_texts, cfg, segment, segmenter_name=None, report=None):
         seen["segmented"] = segment(["ABC"])
         return len(nodes)
 
@@ -338,7 +338,7 @@ async def test_segmenter_fallback_flags_rebuild_fts(env, monkeypatch, fail):
 
 
 async def test_fts_flag_failure_is_not_fatal(env, monkeypatch):
-    def _replace(vector_store, file_id, nodes, search_texts, cfg, segment, segmenter_name=None):
+    def _replace(vector_store, file_id, nodes, search_texts, cfg, segment, segmenter_name=None, report=None):
         segment(["x"])
         return len(nodes)
 
