@@ -222,6 +222,8 @@ async def test_hnsw_alone_comes_back_short_iterative_scan_fills_k(vec_table):
     async with eng.begin() as conn:
         await conn.execute(text("SET LOCAL hnsw.ef_search = 40"))
         await conn.execute(text("SET LOCAL enable_seqscan = off"))
+        # pgvector 1.0 turns iterative scans on by default; the baseline is the plain HNSW scan.
+        await conn.execute(text("SET LOCAL hnsw.iterative_scan = off"))
         plan = "\n".join(r[0] for r in (await conn.execute(
             text("EXPLAIN " + str(_dense_statement(vec_table, True))), params)).fetchall())
         baseline = (await conn.execute(_dense_statement(vec_table, True), params)).fetchall()

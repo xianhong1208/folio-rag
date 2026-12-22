@@ -8,6 +8,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.6.1] — 2026-12-22
 
+### Security
+- **filelock 4.3.0** (from 4.2.8) for its December advisories. Two advisories stay accepted in `.github/pip-audit-ignore.txt`, each with its reason: transformers' `serve` command model pin (Folio never runs `transformers serve`; the fix needs huggingface-hub 2.x) and pillow's ImageMath divide crash (no fixed release; Folio never calls ImageMath).
+
 ### Added
 - **MCP Gate tool approvals and access rules on `/mcp` (opt-in; MCP Gate 1.6, its #37).** With `auth.tool_policy.enabled` (`FOLIO_TOOL_POLICY_ENABLED`, default `false`) Folio runs MCP Gate's own middleware (`examples/mcp_gate_hooks.py` from MCP Gate dev `62bf227`, vendored unchanged as `src/fastmcp_tools/mcp_gate_hooks.py`, checked against MCP Gate's golden vectors): only tool definitions approved in the MCP Gate console are listed and callable, the Folio service's access rules (deny / only these tools, per token, client, user or group) apply to each token, and a call that only lacks a scope gets HTTP 403 `insufficient_scope` (step-up). The policy is read every `poll_interval_sec` (15) with the revocation feed's resource-server client and cached in `storage/.mcp_gate_policy.json` (mode 600); before any policy arrives every tool is hidden (`fail_mode: closed`, or `open`). Every per-folder tool is pinned and ruled as one tool, `Folio.folder` (the folder tool without the folder), and other tools by their definition before the caller's own text is added, so one approval covers every folder and no folder name or note reaches MCP Gate. `/health/detailed` shows `checks.tool_policy` when it is on. Off, nothing changes. See [Tool approvals and access rules](docs/auth.md#tool-approvals-and-access-rules).
 
