@@ -371,15 +371,23 @@ async def query_analytics(
     folder_id must be one of your folders; omitting it = all your folders (admins
     included); days = the statistics window. The data source is QueryLog
     (best-effort one record per REST / console / MCP search). Knowledge gaps use
-    rag.rerank.gap_threshold on each question's latest search."""
+    rag.rerank.gap_threshold on each question's latest search.
+
+    ``feedback`` holds the thumbs up / down given to console answers in the same
+    window and scope (db/answer_feedback_db.py: totals, thumbs-down reasons, counts
+    per question, the latest thumbs-down)."""
+    from starlette.concurrency import run_in_threadpool
+    from db import answer_feedback_db
     from db.query_log_db import QueryLogDB
     scope_ids = None
     if folder_id is not None:
         owned_folder(folder_id, ident)
     elif aggregate_owner(ident) is not None:
         scope_ids = owned_folder_ids(ident)
-    return {"data": QueryLogDB.analytics(folder_id=folder_id, days=days, folder_ids=scope_ids),
-            "message": "ok"}
+    data = QueryLogDB.analytics(folder_id=folder_id, days=days, folder_ids=scope_ids)
+    data["feedback"] = await run_in_threadpool(
+        answer_feedback_db.analytics, folder_id=folder_id, days=days, folder_ids=scope_ids)
+    return {"data": data, "message": "ok"}
 
 
 async def _probe_endpoint_health(base_url: str, api_key: str | None, ca_file: str | None = None):

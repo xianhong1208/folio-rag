@@ -274,6 +274,17 @@ class TestAnswerAndRetry:
         assert d["answer"] == "Answer [1]"
         assert d["rag_gate"] == {"confidence": "high", "kept": 1, "dropped": 0,
                                  "note": "Answered from 1 relevant chunk(s)"}
+        import uuid
+        uuid.UUID(d["answer_id"])                      # the id the console rates it by
+
+    def test_no_answer_no_answer_id(self, client):
+        qresp = {"data": {"results": [], "total_results": 0}}
+        with patch(_DB, return_value=_folder()), \
+             patch("src.api.router.rag_query.query_rag",
+                   new=AsyncMock(return_value=dict(data=dict(qresp["data"])))):
+            d = client.post("/api/admin/manage/folders/7/query",
+                            json={"query": "what", "answer": True}).json()["data"]
+        assert d["answer"] is None and "answer_id" not in d
 
     def _frow(self, folder_id=7, fid="9e68c18e-3209-4111-8111-000000000001"):
         return SimpleNamespace(id=fid, file_name="a.pdf", file_path="p", folder_id=folder_id,

@@ -96,7 +96,7 @@ def _admin_routes():
 
 def test_route_inventory_is_complete():
     # If this changes, extend the matrix below (and the report table) for the new route.
-    assert len(_admin_routes()) == 42
+    assert len(_admin_routes()) == 43
 
 
 @pytest.mark.parametrize("method, path", _admin_routes())
@@ -139,7 +139,16 @@ PER_FOLDER = [
     ("PATCH", "/api/admin/manage/folders/{f}/files/" + FID + "/chunks/n1", {"text": "x"},
      "src.adapter.rag.get_rag_adapter"),
     ("GET", "/api/admin/manage/folders/{f}/edited-chunks", None, "src.domain.rag.chunk_edit.edited_counts"),
+    ("PUT", "/api/admin/manage/folders/{f}/answers/" + FID + "/feedback",
+     {"question": "q?", "answer": "a", "rating": -1, "reason": "other"}, "db.answer_feedback_db.rate"),
 ]
+
+
+@pytest.fixture(autouse=True)
+def _no_feedback_db():
+    """The analytics route also reads answer ratings; no database here."""
+    with patch("db.answer_feedback_db.analytics", return_value={}) as m:
+        yield m
 
 
 def _send(client, method, path, body, folder_id):
@@ -171,7 +180,7 @@ def test_upload_to_foreign_folder_is_404(as_b):
     p for p in PER_FOLDER
     if p[3] and p[3].startswith(("src.api.router.folder_api", "src.api.router.file_api",
                                  "src.api.router.rag_indexing", "db.admin_stats",
-                                 "db.query_log_db"))
+                                 "db.query_log_db", "db.answer_feedback_db"))
 ])
 def test_owner_reaches_own_folder(as_a, method, path, body, delegate):
     ret = {"data": {}, "message": "ok"}
@@ -244,14 +253,16 @@ class TestAggregates:
         assert m.call_args_list[0].kwargs == {"owner": OWNER_B, "viewer": OWNER_B}
         assert m.call_args_list[1].kwargs == {"owner": OWNER_ADMIN, "viewer": OWNER_ADMIN}
 
-    def test_analytics_without_folder(self, as_b, as_admin):
+    def test_analytics_without_folder(self, as_b, as_admin, _no_feedback_db):
         with patch("db.query_log_db.QueryLogDB.analytics", return_value={}) as m:
             as_b.get("/api/admin/analytics")
             as_admin.get("/api/admin/analytics")
-        assert m.call_args_list[0].kwargs["folder_ids"] == {2}
-        admin_ids = m.call_args_list[1].kwargs["folder_ids"]
-        # only the admin token's own folders (none here) — never A's or B's
-        assert admin_ids == {f.id for f in FOLDERS.values() if f.user_token == OWNER_ADMIN}
+        # query logs and answer ratings get the same scope
+        for spy in (m, _no_feedback_db):
+            assert spy.call_args_list[0].kwargs["folder_ids"] == {2}
+            admin_ids = spy.call_args_list[1].kwargs["folder_ids"]
+            # only the admin token's own folders (none here) — never A's or B's
+            assert admin_ids == {f.id for f in FOLDERS.values() if f.user_token == OWNER_ADMIN}
 
     def test_active_stages_filtered(self, as_b):
         from src.domain.rag.index_job_manager import IndexingJobManager
@@ -355,6 +366,28 @@ def test_chunk_edit_records_the_session_person(as_a):
         r = as_a.patch("/api/admin/manage/folders/1/files/" + FID + "/chunks/n1", json={"text": "x"})
     assert r.status_code == 200
     assert get.return_value.edit_chunk.await_args.kwargs["editor"] == "owner-a"
+
+
+_RATE = ("/api/admin/manage/folders/1/answers/" + FID + "/feedback",
+         {"question": "q?", "answer": "a", "rating": -1, "reason": "missing_info"})
+
+
+@pytest.mark.parametrize("drop, origin", [("X-RAG-Console", None), (None, "http://localhost:4568")])
+def test_cookie_rating_needs_csrf_and_same_origin(as_a, drop, origin):
+    if drop:
+        as_a.headers.pop(drop)
+    if origin:
+        as_a.headers["Origin"] = origin
+    with patch("db.answer_feedback_db.rate") as rate:
+        r = as_a.put(_RATE[0], json=_RATE[1])
+    assert r.status_code == 403 and not rate.called
+
+
+def test_rating_records_the_session_person(as_a):
+    with patch("db.answer_feedback_db.rate", return_value={}) as rate:
+        r = as_a.put(_RATE[0], json=_RATE[1])
+    assert r.status_code == 200
+    assert rate.call_args.kwargs["rated_by"] == "owner-a" and rate.call_args.kwargs["folder_id"] == 1
 
 
 def test_bearer_script_needs_no_csrf_and_is_scoped(console_auth, tokens):

@@ -165,6 +165,14 @@ class TestStreaming:
         frames, _ = await _frames(_results(1), "[true]", [], gen_error=RuntimeError("boom"))
         assert frames[-1] == {"type": "error", "error": "boom"}
 
+    async def test_answers_carry_an_id_to_rate_them_by(self):
+        import uuid
+        answered, _ = await _frames(_results(1), "[true]", ["ok [1]"])
+        gated, _ = await _frames(_results(1), "[false]", [])
+        again, _ = await _frames(_results(1), "[true]", ["ok [1]"])
+        ids = [uuid.UUID(f[-1]["answer_id"]) for f in (answered, gated, again)]
+        assert len(set(ids)) == 3                      # one id per answer
+
     async def test_no_results(self):
         frames, _ = await _frames([], "[]", [])
         assert frames[0]["confidence"] == "none" and frames[-1] == {"type": "done", "answer": None}

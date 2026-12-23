@@ -41,7 +41,7 @@ def test_real_chain_passes_new_guards(itest_db):
     """The real versions/ chain still passes under the new triple guard (parseable / single head / no orphans)."""
     chain = DatabaseMigrator._discover_revisions(DatabaseMigrator().versions_dir)
     assert len(chain) >= 3
-    assert chain[-1][0] == "20261119f0b001"
+    assert chain[-1][0] == "20261223a0f001"
 
 
 def test_files_metadata_migration_round_trip(itest_db):

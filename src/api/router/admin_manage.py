@@ -10,11 +10,11 @@ not own is reported as not found (404), exactly like on the REST API.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.api.router.admin_scope import owned_folder
 from src.api.router.response import CreateFolderRequest, UpdateFileRequest, UpdateFolderRequest
@@ -467,6 +467,8 @@ async def admin_query_folder(folder_id: int,
             from starlette.concurrency import run_in_threadpool
             gen = await run_in_threadpool(_generate_answer, q, resp["data"].get("results", []))
             resp["data"]["answer"] = gen.get("answer")
+            if gen.get("answer"):
+                resp["data"]["answer_id"] = _new_answer_id()
             resp["data"]["rag_gate"] = {k: gen[k] for k in
                                         ("confidence", "kept", "dropped", "note", "citations",
                                          "invalid_citations", "grading_error") if k in gen}
@@ -474,6 +476,13 @@ async def admin_query_folder(folder_id: int,
             logger.warning(f"[ADMIN] answer generation failed: {e}")
             resp["data"]["answer"] = None
     return resp
+
+
+def _new_answer_id() -> str:
+    """Id of a generated answer: the console sends it back to rate the answer, and
+    rating the same id again updates that rating (#20)."""
+    import uuid
+    return str(uuid.uuid4())
 
 
 def _answer_llm():
@@ -590,7 +599,8 @@ async def _stream_answer_events(query: str, results: list):
 
     if not contexts:
         yield _sse({"type": "token", "text": crag.NO_BASIS_MESSAGE})
-        yield _sse({"type": "done", "answer": crag.NO_BASIS_MESSAGE, "confidence": crag.CONF_LOW,
+        yield _sse({"type": "done", "answer": crag.NO_BASIS_MESSAGE, "answer_id": _new_answer_id(),
+                    "confidence": crag.CONF_LOW,
                     "note": "CRAG gate: no retrieved chunk graded relevant"})
         return
 
@@ -626,7 +636,8 @@ async def _stream_answer_events(query: str, results: list):
         await task
     if failed:
         return
-    yield _sse({"type": "done", **crag.finish_stream("".join(full), contexts, grading, query)})
+    yield _sse({"type": "done", "answer_id": _new_answer_id(),
+                **crag.finish_stream("".join(full), contexts, grading, query)})
 
 
 @router.post("/api/admin/manage/folders/{folder_id}/query/stream")
@@ -671,6 +682,72 @@ async def admin_query_folder_stream(folder_id: int,
     return StreamingResponse(
         _gen(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# Bounds on what a rating stores (the console sends what it showed). An answer is at
+# most 2048 generated tokens (_generate_answer / _generate_stream); 20k characters
+# holds that in any script, so only a hand-made request is refused.
+MAX_ANSWER_CHARS = 20000
+MAX_COMMENT_CHARS = 1000
+# The search returns at most 20 results (PlaygroundQuery.top_k), so [n] is 1..20.
+MAX_CITATIONS = 20
+
+
+class CitedChunk(BaseModel):
+    """One [n] marker of the rated answer and the chunk it pointed at."""
+    model_config = ConfigDict(extra="forbid")
+
+    n: int = Field(..., ge=1, le=MAX_CITATIONS)
+    node_id: str = Field(..., min_length=1, max_length=64)
+    file_name: Optional[str] = Field(None, max_length=255)
+
+
+class AnswerRating(BaseModel):
+    """A thumbs up / down on one answer from the Search page (#20).
+
+    ``reason`` and ``comment`` belong to a thumbs down; both are optional there (the
+    person may close the question without answering it)."""
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(..., min_length=1, max_length=MAX_QUERY_CHARS)
+    answer: str = Field(..., min_length=1, max_length=MAX_ANSWER_CHARS)
+    citations: list[CitedChunk] = Field(default_factory=list, max_length=MAX_CITATIONS)
+    rating: Literal[1, -1]
+    reason: Optional[Literal["wrong_answer", "missing_info", "wrong_citation", "other"]] = None
+    comment: Optional[str] = Field(None, max_length=MAX_COMMENT_CHARS)
+
+    @model_validator(mode="after")
+    def _reason_only_on_down(self):
+        if self.comment is not None:
+            self.comment = self.comment.strip() or None
+        if self.rating == 1 and (self.reason is not None or self.comment is not None):
+            raise ValueError("reason and comment go with a thumbs down (rating -1) only")
+        return self
+
+
+@router.put("/api/admin/manage/folders/{folder_id}/answers/{answer_id}/feedback")
+async def admin_rate_answer(folder_id: int, answer_id: UUID,
+                            body: AnswerRating = Body(..., examples=[{
+                                "question": "…", "answer": "…", "citations": [],
+                                "rating": -1, "reason": "missing_info", "comment": ""}]),
+                            ident: ConsoleIdentity = _Session):
+    """Rate an answer generated on the Search page: thumbs up (1) or down (-1).
+
+    ``answer_id`` is the id the answer came with (``answer_id`` on /query, on the
+    ``done`` frame of /query/stream). Rating the same answer again replaces its
+    rating, reason and comment; the question, answer and citations stay as first
+    sent. Same ownership rules as the rest of the folder routes (404 otherwise).
+    """
+    owned_folder(folder_id, ident)
+    from starlette.concurrency import run_in_threadpool
+    from db import answer_feedback_db
+    row = await run_in_threadpool(
+        answer_feedback_db.rate, folder_id=folder_id, answer_id=answer_id,
+        question=body.question, answer=body.answer,
+        citations=[c.model_dump() for c in body.citations], rating=body.rating,
+        reason=body.reason if body.rating == -1 else None, comment=body.comment,
+        rated_by=ident.sub)
+    return {"data": row, "message": "Thanks for the feedback"}
 
 
 @router.post("/api/admin/manage/folders/{folder_id}/jobs/{job_id}/cancel")
