@@ -1,28 +1,37 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Layers, Sparkles, List, ArrowDownUp, Mic, SlidersHorizontal, ScanText } from 'lucide-react'
 import { get, post, api } from '../services/api'
 import { fmtNum } from '../lib/format'
-import { META, FIELDS, PRESETS, sectionOf, normalizeValue, keyIndicator, runsLabel, probeText } from '../lib/settings-config'
+import { META, FIELDS, PRESETS, normalizeValue, keyIndicator, probeText } from '../lib/settings-config'
 import { useModal } from '../contexts/ModalContext'
 import { useToast } from '../contexts/ToastContext'
 import { useSession } from '../contexts/SessionContext'
 import PageCap from '../components/PageCap'
-import { TABS, OVERRIDE_SECTIONS, tabFromParam, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from '../lib/settings-changes'
+import { TABS, tabFromParam, fieldsOn, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from '../lib/settings-changes'
+import { pipelineStages, missingModel, sectionAnchor, fieldAnchor } from '../lib/settings-pipeline'
+import PipelineStrip from '../components/settings/PipelineStrip'
+import EffectDemo from '../components/settings/EffectDemo'
+import InfoTip from '../components/settings/InfoTip'
+import ModelCard from '../components/settings/ModelCard'
+import { MODEL_CARDS, cardStatus, cardModel, cardWhere, keyShort, cardOfAnchor } from '../lib/model-cards'
+import { useReducedMotion } from '../components/settings/motion'
 
 const ICON = { layers: Layers, spark: Sparkles, list: List, sort: ArrowDownUp, mic: Mic, sliders: SlidersHorizontal, scan: ScanText }
 
-function Field({ path, f, value, entry, onChange, disabled, pending }) {
+function Field({ path, f, value, entry, onChange, disabled, pending, get, reduced }) {
   const wide = f.type === 'textarea'
   const isBool = f.type === 'bool'
   const overridden = entry?.overridden
   const setV = (v) => onChange(path, normalizeValue(f, v))
   const key = f.type === 'secret' ? keyIndicator(entry) : null
+  const need = get ? missingModel(path, get) : null
 
   return (
-    <div className={'field' + (wide ? ' wide' : '') + (pending ? ' pending' : '')}>
+    <div id={fieldAnchor(path)} className={'field' + (wide ? ' wide' : '') + (pending ? ' pending' : '')}>
       <div className="f-head">
         <label htmlFor={isBool ? undefined : path}>{f.label}</label>
+        <InfoTip text={f.more} label={'About ' + f.label} />
         <div className="grow" />
         {key && <span className={'pill ' + key.cls} title="API keys are never shown; only whether one is set and which environment variable it comes from">{key.text}</span>}
         {pending && <span className="pend" title="Changed here, not applied yet">pending</span>}
@@ -32,6 +41,7 @@ function Field({ path, f, value, entry, onChange, disabled, pending }) {
         )}
       </div>
       {f.hint && <div className="hint">{f.hint}</div>}
+      {need && <Link className="needs-model" to={need.href}>Needs a model → {need.label}</Link>}
       {isBool ? null
         : f.type === 'select' ? (
           <select id={path} value={value ?? ''} disabled={disabled} onChange={(e) => setV(e.target.value)}>
@@ -53,44 +63,8 @@ function Field({ path, f, value, entry, onChange, disabled, pending }) {
           <input id={path} type={f.type === 'number' ? 'number' : 'text'} value={value ?? ''} disabled={disabled}
             onChange={(e) => setV(f.type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)} />
         )}
+      {get && <EffectDemo path={path} get={get} reduced={reduced} />}
     </div>
-  )
-}
-
-function RolesPanel({ view, readOnly, probes, onProbe }) {
-  if (!view || !view.roles || !view.roles.length) return null
-  const usage = view.usage || {}
-  return (
-    <section className="set-block" id="model-roles">
-      <div className="sec">Model roles <span className="r">profile {view.profile} · keys are never shown, only whether one is set</span></div>
-      <div className="role-grid">
-        {view.roles.map((r) => {
-          const runs = runsLabel(r)
-          const key = r.runs === 'endpoint' ? keyIndicator({ is_set: r.key_set, env: r.key_env }) : null
-          const pr = probeText(probes[r.role])
-          return (
-            <div className="role" key={r.role}>
-              <div className="role-head">
-                <span className="name">{r.label}</span>
-                <span className={'pill ' + runs.cls}>{runs.text}</span>
-              </div>
-              <div className="val" title={r.summary || r.base_url || ''}>{r.runs === 'off' ? (r.role === 'vision' ? 'PDFs: text layer · images refused' : '—') : `${r.provider || '—'} · ${r.model || '—'}`}</div>
-              {r.runs === 'endpoint' && <div className="sub" title={r.base_url || ''}>{r.base_url || 'provider default endpoint'}</div>}
-              {r.inherits && r.runs !== 'off' && <div className="sub">inherits the LLM section</div>}
-              <div className="role-foot">
-                {key && <span className={'pill ' + key.cls}>{key.text}</span>}
-                <div className="grow" />
-                {!readOnly && r.runs !== 'off' && <button className="btn-ghost sm" onClick={() => onProbe(r.role)}>Test</button>}
-              </div>
-              {pr.text && <div className={'probe-result ' + pr.cls}>{pr.text}</div>}
-            </div>
-          )
-        })}
-      </div>
-      {(usage.vision_pages || usage.prefix_tokens) ? (
-        <div className="set-foot"><span className="probe-result">Today (UTC): {fmtNum(usage.vision_pages || 0)} vision-model page(s) · {fmtNum(usage.prefix_tokens || 0)} estimated prefix token(s) against daily caps</span></div>
-      ) : null}
-    </section>
   )
 }
 
@@ -101,12 +75,13 @@ export default function SettingsPage() {
   const readOnly = !isAdmin
   const [state, setState] = useState(null) // path -> {value, overridden, is_set, env}
   const [view, setView] = useState(null) // {profile, roles, usage}
-  const [roleProbe, setRoleProbe] = useState({}) // role -> probe result
+  const [openCards, setOpenCards] = useState(() => new Set()) // Models tab: cards opened to edit
   const [dirty, setDirty] = useState({}) // path -> pending value, across every tab
   const [applying, setApplying] = useState(false)
   const [review, setReview] = useState(false)
   const [probe, setProbe] = useState({}) // sec -> {cls,text}
 
+  const reduced = useReducedMotion()
   const loc = useLocation()
   const navigate = useNavigate()
   const param = loc.pathname.split('/').filter(Boolean)[1]
@@ -123,6 +98,24 @@ export default function SettingsPage() {
     setView({ profile: r.data.profile, roles: r.data.roles || [], usage: r.data.usage || {} })
   }, [])
   useEffect(() => { loadSettings().catch(() => {}) }, [loadSettings])
+
+  // A link to a model (#sec-rag-rerank on the Models tab) opens its card.
+  useEffect(() => {
+    const sec = tabKey === 'models' ? cardOfAnchor(decodeURIComponent(loc.hash.slice(1))) : null
+    if (sec) setOpenCards((o) => (o.has(sec) ? o : new Set([...o, sec])))
+  }, [loc.hash, loc.key, tabKey])
+
+  // /settings/<tab>#<anchor> (a pipeline stage, a "needs a model" link) scrolls to that section
+  // or field once it is on the page, and marks it briefly.
+  useEffect(() => {
+    if (!state || !loc.hash) return undefined
+    const el = document.getElementById(decodeURIComponent(loc.hash.slice(1)))
+    if (!el) return undefined
+    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    el.classList.add('flash')
+    const t = setTimeout(() => el.classList.remove('flash'), 1600)
+    return () => { clearTimeout(t); el.classList.remove('flash') }
+  }, [state, loc.hash, loc.key, tabKey, reduced])
 
   const changes = useMemo(() => diffChanges(dirty, state), [dirty, state])
   const perTab = changesPerTab(changes)
@@ -173,17 +166,12 @@ export default function SettingsPage() {
     toast(`"${PRESETS[key].label}" staged — review and apply below`, 'ok')
   }
 
-  // Per-role probe: one minimal real request with the *saved* settings (the key stays on the server).
+  // One minimal real request with the *saved* settings (the key stays on the server).
   const runProbe = async (role) => {
-    setRoleProbe((p) => ({ ...p, [role]: { status: 'unset', detail: 'Testing…' } }))
     try {
-      const r = await post('/api/admin/probe/' + role, {})
-      setRoleProbe((p) => ({ ...p, [role]: r.data }))
-      return r.data
+      return (await post('/api/admin/probe/' + role, {})).data
     } catch (e) {
-      const res = { status: 'down', detail: e.message }
-      setRoleProbe((p) => ({ ...p, [role]: res }))
-      return res
+      return { status: 'down', detail: e.message }
     }
   }
 
@@ -196,32 +184,45 @@ export default function SettingsPage() {
 
   const block = (sec) => {
     const meta = META[sec]
-    const paths = Object.keys(FIELDS).filter((p) => sectionOf(p) === sec && p in state)
+    const paths = fieldsOn(tabKey, sec).filter((p) => p in state)
     if (!paths.length) return null
     const Icon = ICON[meta.icon] || SlidersHorizontal
-    const pr = probe[sec]
     return (
-      <section key={sec} id={'sec-' + sec.replaceAll('.', '-')} className={'set-block' + (meta.warn ? ' warnband' : '')}>
-        <div className="sec"><Icon size={12} className="sec-ico" />{meta.title} <span className="r">{meta.desc}</span></div>
-        {meta.warn && <div className="warnnote"><span>⚠</span><span>{meta.warn}</span></div>}
+      <section key={sec} id={sectionAnchor(sec)} className="set-block">
+        <div className="sec"><Icon size={12} className="sec-ico" />{meta.title} <span className="r">{meta.desc}<InfoTip text={meta.more} label={'About ' + meta.title} /></span></div>
         <div className="fields">
           {paths.map((p) => (
-            <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} />
+            <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} get={valOf} reduced={reduced} />
           ))}
         </div>
-        {meta.probe && !readOnly && (
-          <div className="set-foot">
-            <button className="btn-ghost sm" onClick={() => testConn(sec)}>Test connection</button>
-            {pr && <span className={'probe-result ' + pr.cls}>{pr.text}</span>}
-          </div>
-        )}
       </section>
     )
   }
 
-  const main = tab.sections.filter((s) => !OVERRIDE_SECTIONS.includes(s))
-  const overrides = tab.sections.filter((s) => OVERRIDE_SECTIONS.includes(s))
-  const overridesPending = changes.some((c) => overrides.includes(c.section))
+  // The Models tab: one card per model; its fields open inside it.
+  const modelCard = (c) => {
+    const meta = META[c.sec]
+    const paths = fieldsOn('models', c.sec).filter((p) => p in state)
+    if (!paths.length) return null
+    const status = cardStatus(c.sec, valOf)
+    const inherits = c.sec === 'rag.contextual_llm' && status !== 'ready'
+    const keyEntry = state[c.key]
+    const keyInfo = inherits && !keyEntry?.is_set ? { cls: 'mute', text: 'LLM key' } : keyShort(keyEntry)
+    const toggle = () => setOpenCards((o) => { const n = new Set(o); if (n.has(c.sec)) n.delete(c.sec); else n.add(c.sec); return n })
+    return (
+      <ModelCard key={c.sec} id={sectionAnchor(c.sec)} title={c.title} desc={meta.desc} more={meta.more} warn={meta.warn}
+        status={status} model={cardModel(c.sec, valOf)} where={cardWhere(c.sec, valOf)} keyInfo={keyInfo}
+        pending={changes.some((ch) => ch.section === c.sec && ch.tab === 'models')} open={openCards.has(c.sec)} onToggle={toggle}
+        onTest={meta.probe ? () => testConn(c.sec) : null} probe={probe[c.sec]} readOnly={readOnly}>
+        {paths.map((p) => (
+          <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} get={valOf} reduced={reduced} />
+        ))}
+      </ModelCard>
+    )
+  }
+  const usage = view?.usage || {}
+
+  const stages = tabKey === 'models' ? null : pipelineStages(valOf, pendingPaths)
 
   return (
     <div id="view-settings" className={changes.length ? 'has-savebar' : undefined}>
@@ -241,16 +242,12 @@ export default function SettingsPage() {
         </div>
       )}
       {tabKey === 'models' && (
-        <dl className="set-notes" aria-label="How settings work">
-          <dt>apply</dt>
-          <dd>Edits collect in the bar at the bottom and take effect when you <b>Apply</b> them. They survive restarts.</dd>
-          <dt>override</dt>
-          <dd><span className="ovr">Overridden</span> marks a value that differs from the config files (<code>config/*.yaml</code>).</dd>
-          <dt>keys</dt>
-          <dd>Give a key as <code>{'${ENV_VAR}'}</code> to keep it out of the database (required under the cloud profile): only a variable that <code>config/models.yaml</code> uses as a model key, for the same server it uses it with. Otherwise type the key. Moving a model to another server (another scheme, host or port in its base URL) clears its key: enter the key for the new server in the same change.</dd>
-        </dl>
+        <p className="set-notes">
+          Edits wait in the bar at the bottom until you <b>Apply</b> them.
+          <InfoTip label="How settings work" text={'Applied edits survive restarts. "Overridden" marks a value that differs from the config files (config/*.yaml). Give a key as ${ENV_VAR} to keep it out of the database (required under the cloud profile): only a variable that config/models.yaml uses as a model key, for the same server it uses it with. Otherwise type the key. Moving a model to another server (another scheme, host or port in its base URL) clears its key: enter the key for the new server in the same change.'} />
+        </p>
       )}
-      {tabKey === 'models' && <RolesPanel view={view} readOnly={readOnly} probes={roleProbe} onProbe={runProbe} />}
+      {stages && <PipelineStrip stages={stages} reduced={reduced} onGo={(href) => navigate(href)} />}
       {tabKey === 'retrieval' && (
         <div className="preset-bar">
           <span className="preset-label">start from</span>
@@ -262,13 +259,15 @@ export default function SettingsPage() {
 
       {state == null ? <div className="sec">loading…</div> : (
         <>
-          {main.map(block)}
-          {overrides.length > 0 && (
-            <details className="overrides" open={overridesPending || undefined}>
-              <summary><span className="sec">Contextual-prefix override <span className="r">optional · a small, fast model is enough · empty fields inherit the LLM above</span></span></summary>
-              {overrides.map(block)}
-            </details>
-          )}
+          {tabKey === 'models' ? (
+            <>
+              <div className="mc-grid">{MODEL_CARDS.map(modelCard)}</div>
+              <div className="mc-note">
+                {view?.profile && <span>profile {view.profile} · </span>}keys are never shown, only whether one is set and where it comes from
+                {(usage.vision_pages || usage.prefix_tokens) ? <span> · today (UTC): {fmtNum(usage.vision_pages || 0)} vision-model page(s), {fmtNum(usage.prefix_tokens || 0)} estimated prefix token(s) against daily caps</span> : null}
+              </div>
+            </>
+          ) : tab.sections.map(block)}
         </>
       )}
 
