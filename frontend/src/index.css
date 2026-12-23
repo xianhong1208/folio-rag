@@ -1470,3 +1470,12 @@ body:has(.savebar) .toast-wrap { bottom: auto; top: 76px; }
 .fb-list-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-subtle); margin-top: 3px; }
 .fb-tag { color: var(--alert-hi); background: var(--alert-soft); border: 1px solid var(--alert-line); border-radius: 999px; padding: 0 8px; }
 .fb-list-c { font-size: 12px; color: var(--ink-muted); margin-top: 4px; font-style: italic; overflow-wrap: anywhere; }
+
+/* A PDF source's page chip opens the PDF viewer (components/PdfOpen.jsx, #19). */
+.pdf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--hairline); background: none; color: var(--cyber); cursor: pointer;
+  font-family: "JetBrains Mono", monospace; font-size: 11px; line-height: 1.6; white-space: nowrap; }
+.pdf-chip:hover { border-color: var(--cyber); }
+.pdf-chip:focus-visible { outline: 2px solid var(--cyber); outline-offset: 1px; }
+.pdf-loading { padding: 14px 18px; border-radius: 10px; background: var(--surface-solid); color: var(--ink-muted);
+  font-size: 12.5px; border: 1px solid var(--hairline); }

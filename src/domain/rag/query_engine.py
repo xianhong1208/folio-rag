@@ -111,6 +111,8 @@ class QueryEngine:
                 "bm25_score": b[0] if b else None, "bm25_rank": b[1] if b else None,
                 "metadata": {
                     "node_id": nid,
+                    # The file, so the console can open a cited PDF (#19).
+                    "mcp_file_id": node.metadata.get("file_id"),
                     "file_name": node.metadata.get("file_name"),
                     "page": node.metadata.get("page_no"),
                     "headings": node.metadata.get("headings"),

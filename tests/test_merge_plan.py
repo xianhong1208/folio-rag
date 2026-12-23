@@ -114,6 +114,14 @@ class TestQueryEngine:
         assert row_b["vector_rank"] == 2 and row_b["bm25_rank"] == 1
         assert row_b["bm25_score"] == 2.5 and row_b["hybrid_rank"] == 1
 
+    async def test_pdf_101_trace_rows_name_their_file(self):
+        """PDF-101: a trace row carries its file id, so the console can open a cited PDF (#19)."""
+        a = "00000000-0000-0000-0000-00000000000a"
+        eng = self._engine([nws(a, 0.8, file_id="file-7", page_no=3)], [])
+        row = (await eng.atrace("q", SearchSettings(top_k=1)))["results"][0]
+        assert row["metadata"]["mcp_file_id"] == "file-7"
+        assert row["metadata"]["page"] == 3
+
 
 class TestAutoMergingRetriever:
     async def test_merge_and_expand(self):
