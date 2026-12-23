@@ -3,3 +3,4 @@
 # package back is lifted, and remove the line then.
 CVE-2026-145808 transformers < 5.25.0: the model pin of the `transformers serve` command can be bypassed. Folio never runs `transformers serve`; it loads models in-process. 5.25.0 needs huggingface-hub 2.x, a separate upgrade.
 CVE-2026-137940 pillow <= 13.0.0 (no fix released): ImageMath integer divide/modulo of INT32_MIN by -1 crashes. Folio only opens images and converts them for the vision model; it never calls ImageMath. Remove when a fixed pillow is out.
+CVE-2026-150312 pypdf < 7.2.0: crafted CMap entries can use a lot of memory. Folio never opens a PDF with pypdf: every .pdf goes to the vision model or the pypdfium2 text layer, or is refused (document_loader.py, before SimpleDirectoryReader), and only llama-index-readers-file's PDFReader imports pypdf. llama-index-readers-file (0.8.0 too) requires pypdf<7. Remove when it allows 7.2.0.
