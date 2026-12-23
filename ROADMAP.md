@@ -55,7 +55,7 @@ Details: [CHANGELOG.md](CHANGELOG.md).
 
 | Version | What you get |
 |---|---|
-| **1.8: better answers** | **Query rewriting and multi-query**, with HyDE and translation as opt-ins. Each one is kept only if the golden set improves. **Figures** described by a vision model, so they can be found. **Citations open the PDF** at the highlighted passage. **Thumbs up / down** on answers. |
+| **1.8: better answers** | **Query rewriting when the first search is weak** (translate or reword; opt-in). Measured on the golden set and a new hard set; multi-query and HyDE were measured and dropped. **Figures** described by a vision model, so they can be found. **Citations open the PDF** at the highlighted passage. **Thumbs up / down** on answers. |
 | **1.9: folders that stay current** | **Sources** for a folder: a URL or sitemap, a Git repository, a directory on the server, S3 or WebDAV. They **re-sync on a schedule**, only what changed, and files removed at the source are removed from the folder. |
 | **1.10: conversations** | **Chat history**, **follow-up questions** that keep the context, and **export** of a conversation. |
 | **1.11: Notion and Google Drive** | **Notion** and **Google Drive** connectors, built on the 1.9 sources. |

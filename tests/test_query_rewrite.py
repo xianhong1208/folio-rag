@@ -142,19 +142,20 @@ async def test_setting_off_makes_no_llm_call_and_no_rewrite_record():
 
 
 def test_off_by_default():
-    assert QueryRewriteConfig().enabled is False
-    st = SearchSettings()
-    assert st.rewrite == "off"
+    cfg = QueryRewriteConfig()
+    assert cfg.enabled is False
+    assert (cfg.technique, cfg.threshold) == ("translate", 0.95)   # the measured choice
+    assert SearchSettings().rewrite == "off"
 
 
 def test_settings_follow_the_config():
     retrieval = SimpleNamespace(default_top_k=5, query_rewrite=QueryRewriteConfig(
-        enabled=True, technique="multi_query", threshold=0.8, timeout=3))
+        enabled=True, technique="rewrite", threshold=0.8, timeout=3))
     with patch("src.config.config_manager.Config.get_config_model",
                return_value=SimpleNamespace(rag=SimpleNamespace(retrieval=retrieval))):
         st = SearchSettings.from_config()
         off = SearchSettings.from_config(rewrite="off")
-    assert (st.rewrite, st.rewrite_threshold, st.rewrite_timeout) == ("multi_query", 0.8, 3.0)
+    assert (st.rewrite, st.rewrite_threshold, st.rewrite_timeout) == ("rewrite", 0.8, 3.0)
     assert off.rewrite == "off"
 
 
@@ -169,8 +170,9 @@ def test_runtime_settings_are_live_and_checked():
     for leaf in ("enabled", "technique", "threshold", "timeout"):
         assert ro.EDITABLE[f"rag.retrieval.query_rewrite.{leaf}"] == "live"
     assert ro._check_constraints("rag.retrieval.query_rewrite.technique", "rewrite") == "rewrite"
-    with pytest.raises(ValueError, match="must be one of"):
-        ro._check_constraints("rag.retrieval.query_rewrite.technique", "magic")
+    for dropped in ("hyde", "multi_query", "magic"):
+        with pytest.raises(ValueError, match="must be one of"):
+            ro._check_constraints("rag.retrieval.query_rewrite.technique", dropped)
     with pytest.raises(ValueError, match="between 0 and 1"):
         ro._check_constraints("rag.retrieval.query_rewrite.threshold", 1.5)
 
@@ -214,32 +216,24 @@ async def test_empty_llm_reply_returns_the_first_results():
 # -------------------------------------------------------------------- techniques
 
 
-async def test_hyde_retrieves_with_the_passage_but_ranks_against_the_question():
-    passage = "SEV-3 incidents: ticket triaged within 1 working day."
-    rr = TableReranker({(Q, "a"): 0.40, (Q, "gold"): 0.97})
-    s = searcher({Q: ["a"], passage: ["gold"]}, rr)
-    with patch(LLM, return_value=passage):
-        out = await s.search(Q, settings(technique="hyde"))
-    assert rr.queries == [Q, Q]       # the passage is never sent to the reranker
-    assert ids(out) == ["gold", "a"] and out.rewrite["kept"] == "merged"
+async def test_translate_merges_both_lists_by_best_score():
+    en = "How soon must a lost company laptop be reported to IT?"
+    zh = "公司筆電掉了要多久內跟IT講"
+    rr = TableReranker({(zh, "a"): 0.40, (zh, "b"): 0.30, (en, "gold"): 0.98, (en, "a"): 0.35})
+    s = searcher({zh: ["a", "b"], en: ["gold", "a"]}, rr)
+    with patch(LLM, return_value=en):
+        out = await s.search(zh, settings(technique="translate"))
+    assert rr.queries == [zh, en]
+    assert ids(out) == ["gold", "a", "b"] and out.rewrite["kept"] == "merged"
+    assert out.nodes[1].score == pytest.approx(0.40)   # "a" keeps its better score
+    assert out.top_score == pytest.approx(0.98)
 
 
-async def test_multi_query_searches_each_query_and_fuses():
-    qs = ["SEV-3 response target", "severity 3 triage time", "SEV-3 ticket deadline"]
-    rr = TableReranker({(Q, "a"): 0.40, (qs[0], "gold"): 0.9, (qs[1], "gold"): 0.9,
-                        (qs[2], "c"): 0.8})
-    s = searcher({Q: ["a"], qs[0]: ["gold"], qs[1]: ["gold"], qs[2]: ["c"]}, rr)
-    with patch(LLM, return_value="1. " + qs[0] + "\n- " + qs[1] + "\n" + qs[2]):
-        out = await s.search(Q, settings(technique="multi_query"))
-    assert sorted(rr.queries) == sorted([Q] + qs)
-    assert ids(out)[0] == "gold" and out.rewrite["queries"] == qs
-
-
-def test_parse_queries_strips_bullets_and_drops_the_original():
-    assert qr.parse_queries('1. "alpha"\n2) beta\n- alpha\nQ', "multi_query", "Q") == \
-        ["alpha", "beta"]
-    assert qr.parse_queries("line one\nline two", "rewrite", "Q") == ["line one"]
-    assert qr.parse_queries("a b\nc d", "hyde", "Q") == ["a b c d"]
+def test_parse_query_takes_the_first_line_without_quotes():
+    assert qr.parse_query('\n "alpha beta"\nsecond', "Q") == "alpha beta"
+    assert qr.parse_query("「中文問題」", "Q") == "中文問題"
+    assert qr.parse_query("Q", "Q") is None            # the original again: nothing new
+    assert qr.parse_query("  \n ", "Q") is None
 
 
 # ------------------------------------------------------------ MCP argument + trace
@@ -249,9 +243,9 @@ def test_request_override():
     assert qr.rewrite_for_request(None) is None
     assert qr.rewrite_for_request(False) == "off"
     cfg = SimpleNamespace(rag=SimpleNamespace(retrieval=SimpleNamespace(
-        query_rewrite=QueryRewriteConfig(enabled=False, technique="hyde"))))
+        query_rewrite=QueryRewriteConfig(enabled=False, technique="rewrite"))))
     with patch("src.config.config_manager.Config.get_config_model", return_value=cfg):
-        assert qr.rewrite_for_request(True) == "hyde"
+        assert qr.rewrite_for_request(True) == "rewrite"
 
 
 async def test_mcp_tool_passes_rewrite_only_when_given():
@@ -274,7 +268,7 @@ def _retriever(outcome_rewrite):
 
 
 @pytest.mark.parametrize("arg,setting_on,expected", [
-    (False, True, "off"), (True, False, "rewrite"), (None, True, None)])
+    (False, True, "off"), (True, False, "translate"), (None, True, None)])
 async def test_mcp_argument_overrides_the_setting(arg, setting_on, expected):
     from src.domain.rag.agentic_handlers import handle_search
 
@@ -331,16 +325,16 @@ async def test_llm_call_uses_the_llm_role_without_retries():
          patch("src.domain.rag.llm_client.create_openai_client", return_value=client), \
          patch("src.domain.rag.llm_client.model_name", return_value="m"):
         out = await qr.generate("rewrite", Q, 4.0)
-    assert out == [RQ]
+    assert out == RQ
     cfg.model_copy.assert_called_once_with(update={"timeout": 4.0, "max_retries": 0})
     kw = client.chat.completions.create.call_args.kwargs
     assert kw["model"] == "m" and kw["messages"][-1]["content"] == Q
 
 
-def test_every_technique_has_a_prompt_and_a_combine_rule():
+def test_every_technique_has_a_prompt():
     from src.config.model import QUERY_REWRITE_TECHNIQUES
 
-    assert set(QUERY_REWRITE_TECHNIQUES) == set(qr.COMBINE) == set(qr.PROMPTS)
+    assert set(QUERY_REWRITE_TECHNIQUES) == set(qr.PROMPTS)
 
 
 async def test_concurrent_searches_do_not_share_rewrite_state():

@@ -1,6 +1,28 @@
 # Query rewriting (#17) — 2026-12-23 — `query-rewrite`
 
-Folio at http://127.0.0.1:5149 (code `c9688c3`), folder `folio_eval_golden_v1`; 3 runs per configuration, interleaved; weak = best rerank score below 0.95. MCP search with its defaults (top_k 10). Scores: mean over the runs, min–max in brackets when the runs differ. Models: embedding `intfloat/multilingual-e5-large`, rerank `mixedbread-ai/mxbai-rerank-base-v2`, llm `openai/gpt-oss-120b`.
+Folio at http://127.0.0.1:5149 (code `c9688c3` plus the rewriting code of commit `efadaeb`, which still had all five techniques), folder `folio_eval_golden_v1`; 3 runs per configuration, interleaved; weak = best rerank score below 0.95. MCP search with its defaults (top_k 10). Scores: mean over the runs, min–max in brackets when the runs differ. Models: embedding `intfloat/multilingual-e5-large`, rerank `mixedbread-ai/mxbai-rerank-base-v2`, llm `openai/gpt-oss-120b`.
+
+## Decision
+
+- **Shipped: `translate` (proposed default technique) and `rewrite`.** On the hard set
+  translate lifts R@5 from 0.915 to 0.966 (+3 of 59 questions: hard-011, hard-035, hard-039)
+  and MRR@10 from 0.848 to 0.899; on the golden set R@5 goes from 0.976 to 0.981 (q059) and
+  nothing drops. rewrite gains one hard question (hard-039) and changes nothing on the golden
+  set. All five questions are Chinese questions about English documents, which the reranker
+  scored below 0.95; translation is what they lacked.
+- **Dropped:** `rewrite_fuse` (the same numbers as `rewrite`), `multi_query` (gained one
+  question in two runs of three, lost it in the third; 3.2 s p50 when it fires) and `hyde`
+  (no gain).
+- **Threshold 0.95:** from the rewriting-off run, the highest cutoff below which only searches
+  that missed the answer fall: hard set 3 of 59 answerable questions (all three misses), golden
+  set 1 of 185 answerable (a miss) plus 2 of 20 unanswerable. At 0.99 one hard question that
+  was already answered would fire too.
+- **Noise:** with rewriting off, the three runs gave identical scores on both sets (the
+  embedding and rerank models are deterministic; the MCP search path has no result cache).
+  LLM calls are not cached (temperature 0; multi_query still varied). Latency moved by up to
+  ±20 ms p50 between runs on the shared host.
+- **Cost:** when the weak branch fires, translate adds about 1.5 s (p50 1.9 s against 0.41 s);
+  the golden set's overall p50 stays within the run-to-run spread (441 → 447 ms).
 
 ## golden set
 

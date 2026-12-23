@@ -3,7 +3,7 @@ import { get, post, stream } from '../services/api'
 import EmptyState from '../components/ui/EmptyState'
 import ChunkText, { ContentBadge } from '../components/ui/ChunkText'
 import { citationParts, pdfTarget } from '../lib/citations'
-import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground } from '../lib/searchView'
+import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground, rewriteLine } from '../lib/searchView'
 import { activeFilterCount, chipsFor, clearFilters, emptyState, removeChip, toFilter } from '../lib/libraryFilters'
 import FilterRail from '../components/FilterRail'
 import AnswerFeedback from '../components/AnswerFeedback'
@@ -60,11 +60,18 @@ function TraceResults({ trace, folderId, onPdf }) {
   const maxOf = (k) => Math.max(1e-9, ...rs.map((r) => Math.abs(r[k] || 0)))
   const vmax = maxOf('vector_score'), bmax = maxOf('bm25_score'), hmax = maxOf('hybrid_score'), rmax = maxOf('rerank_score')
   const fusionLabel = trace.fusion === 'rrf' ? 'RRF' : 'Hybrid'
+  const rw = rewriteLine(trace.rewrite)
   return (
     <>
       <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginBottom: 10, fontFamily: 'JetBrains Mono' }}>
         {rs.length} result(s) from {trace.candidates} {fusionLabel} candidate(s){trace.reranked ? ' · reranked' : ' · rerank off'}.
       </div>
+      {rw && (
+        <div className={'trace-rewrite ' + rw.cls}>
+          <div>{rw.text}</div>
+          {rw.queries.map((q) => <div key={q} className="tr-q">→ <q>{q}</q></div>)}
+        </div>
+      )}
       {rs.map((r, i) => (
         <div className="chunk-row" key={i}>
           <div className="c-head">

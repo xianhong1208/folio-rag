@@ -62,11 +62,12 @@ describe('reduced motion', () => {
 })
 
 describe('effect diagrams', () => {
-  it('SET-FX-101 the eight required settings have a diagram with a caption; others none', () => {
+  it('SET-FX-101 the nine required settings have a diagram with a caption; others none', () => {
     expect([...DEMO_PATHS].sort()).toEqual([
       'rag.contextual_retrieval.enabled', 'rag.parsing.pdf', 'rag.rerank.score_threshold',
       'rag.retrieval.auto_merging.merge_threshold', 'rag.retrieval.default_similarity_cutoff',
-      'rag.retrieval.default_top_k', 'rag.retrieval.expand_context_neighbors', 'rag.retrieval.hybrid_fusion'])
+      'rag.retrieval.default_top_k', 'rag.retrieval.expand_context_neighbors', 'rag.retrieval.hybrid_fusion',
+      'rag.retrieval.query_rewrite.threshold'])
     expect(renderToStaticMarkup(<EffectDemo path="rag.llm.model" get={get} />)).toBe('')
   })
   it('SET-FX-102 captions follow the value', () => {
@@ -78,6 +79,13 @@ describe('effect diagrams', () => {
     expect(cap('rag.retrieval.default_similarity_cutoff', { 'rag.retrieval.hybrid_fusion': 'concat' })).toMatch(/5 of 8 sample vector hits kept at 0.4/)
     expect(cap('rag.parsing.pdf', { 'rag.parsing.pdf': 'text' })).toMatch(/Text layer/)
     expect(cap('rag.contextual_retrieval.enabled', { 'rag.contextual_retrieval.enabled': false })).toMatch(/indexed as they are/)
+  })
+  it('SET-FX-104 the query rewriting caption follows the switch, threshold and technique', () => {
+    const cap = (edits = {}) => renderToStaticMarkup(<EffectDemo path="rag.retrieval.query_rewrite.threshold" get={(p) => (p in edits ? edits[p] : get(p))} />)
+    expect(cap()).toMatch(/Off: every question is searched once, as asked/)
+    const on = { 'rag.retrieval.query_rewrite.enabled': true, 'rag.retrieval.query_rewrite.technique': 'rewrite', 'rag.retrieval.query_rewrite.threshold': 0.95 }
+    expect(cap(on)).toMatch(/Best match 0.62 &lt; 0.95: the vague question is rewritten \(rewrite\); the clear one is not/)
+    expect(cap({ ...on, 'rag.retrieval.query_rewrite.threshold': 0.5 })).toMatch(/Neither sample scores below 0.5: no rewrite, no LLM call/)
   })
   it('SET-FX-103 the drawing is hidden from screen readers; the caption is not', () => {
     const html = renderToStaticMarkup(<EffectDemo path="rag.retrieval.default_top_k" get={get} />)

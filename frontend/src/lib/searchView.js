@@ -49,3 +49,16 @@ export function snippetPlace(s) {
   if (s && Array.isArray(s.headings) && s.headings.length) parts.push(s.headings.join(' › '))
   return parts.join(' · ')
 }
+
+// The retrieval trace's query-rewriting line (#17; trace.rewrite, null when rewriting is off).
+// {text, queries, cls}: what happened to the weak-search branch, and the queries the LLM wrote.
+export function rewriteLine(rw) {
+  if (!rw) return null
+  const f = (v) => (v == null ? '—' : Number(v).toFixed(2))
+  const t = f(rw.threshold)
+  if (!rw.fired) return { cls: '', text: `Query rewriting not needed: best score ${f(rw.first_top_score)} ≥ ${t}.`, queries: [] }
+  const head = `Weak first search (best ${f(rw.first_top_score)} < ${t}): ${rw.technique}`
+  if (rw.error) return { cls: 'bad', text: `${head} failed (${rw.error}); these are the first search's results.`, queries: [] }
+  const kept = rw.kept === 'merged' ? 'both result lists merged' : rw.kept === 'rewrite' ? "the rewritten question's results kept" : "the first search's results kept"
+  return { cls: 'ok', text: `${head} — ${kept}, best ${f(rw.top_score ?? rw.first_top_score)}.`, queries: rw.queries || [] }
+}

@@ -143,7 +143,7 @@ class SearchSettings:
     # Query rewriting when the first search is weak (#17, query_rewrite.py): the
     # technique, or "off". Part of cache_fingerprint like every field.
     rewrite: str = "off"
-    rewrite_threshold: float = 0.9
+    rewrite_threshold: float = 0.95
     rewrite_timeout: float = 10.0
 
     def __post_init__(self):
@@ -833,13 +833,9 @@ class HybridSearcher:
         return await query_rewrite.maybe_rewrite(self, query_text, settings, outcome)
 
     async def search_once(self, query_text: str, settings: SearchSettings,
-                          prefetch: Optional[Callable[[List[Any]], Awaitable[Any]]] = None,
-                          *, rerank_query: Optional[str] = None) -> SearchOutcome:
+                          prefetch: Optional[Callable[[List[Any]], Awaitable[Any]]] = None
+                          ) -> SearchOutcome:
         """Candidates → rerank (if configured) → top_k leaves.
-
-        ``rerank_query``: score the candidates against this text instead of
-        ``query_text`` (HyDE retrieves with a written passage but ranks against the
-        question).
 
         ``outcome.timings`` holds this call's per-stage milliseconds. ``prefetch``
         (optional) is started with the rerank pool and runs while the reranker
@@ -877,8 +873,7 @@ class HybridSearcher:
                 side = _start_prefetch(prefetch, pool)
                 try:
                     t0 = time.perf_counter()
-                    rr = await rerank(self._reranker, rerank_query or query_text, list(pool),
-                                      settings.top_k)
+                    rr = await rerank(self._reranker, query_text, list(pool), settings.top_k)
                     record_stage("rerank", t0)
                 except BaseException:  # cancelled request: do not leave the task behind
                     if side is not None:

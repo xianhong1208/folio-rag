@@ -339,8 +339,9 @@ class AutoMergingConfig(BaseModel):
     merge_threshold: float = 0.5  # promote to the parent once the hit ratio >= this value
 
 
-# Query rewriting (#17). Measured techniques; see evals/baselines/*-query-rewrite.md.
-QUERY_REWRITE_TECHNIQUES = ("rewrite", "rewrite_fuse", "multi_query", "hyde", "translate")
+# Query rewriting (#17): the techniques that passed the measurement
+# (evals/baselines/rag-2026-12-23-query-rewrite.md); multi-query and HyDE did not.
+QUERY_REWRITE_TECHNIQUES = ("translate", "rewrite")
 
 
 class QueryRewriteConfig(BaseModel):
@@ -352,9 +353,12 @@ class QueryRewriteConfig(BaseModel):
     rank-based and nothing counts as weak) and ``rag.llm``.
     """
     enabled: bool = False
-    technique: Literal[QUERY_REWRITE_TECHNIQUES] = "rewrite"
-    # A rerank score (probability), like min_relevance.
-    threshold: float = Field(0.9, ge=0.0, le=1.0)
+    # translate: the question in the other language (zh <-> en), results merged;
+    # rewrite: one corrected question in the same language, the better list kept.
+    technique: Literal[QUERY_REWRITE_TECHNIQUES] = "translate"
+    # A rerank score (probability), like min_relevance. 0.95 for mxbai-rerank-v2: on the
+    # golden and hard sets only searches that missed the answer scored below it.
+    threshold: float = Field(0.95, ge=0.0, le=1.0)
     # Seconds the LLM call may take; after that the first results are returned.
     timeout: float = Field(10.0, gt=0, le=120)
 

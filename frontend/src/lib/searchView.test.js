@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground } from './searchView'
+import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground, rewriteLine } from './searchView'
 import { emptyState, toFilter } from './libraryFilters'
 
 describe('searchView', () => {
@@ -44,5 +44,16 @@ describe('searchView', () => {
     expect(snippetPlace({ page: 3, headings: ['Intro', 'Scope'] })).toBe('p.3 · Intro › Scope')
     expect(snippetPlace({ page: null, headings: [] })).toBe('')
     expect(snippetPlace(null)).toBe('')
+  })
+  it('describes the query-rewriting branch of the trace', () => {
+    expect(rewriteLine(null)).toBeNull()
+    const base = { technique: 'translate', threshold: 0.95, first_top_score: 0.939 }
+    expect(rewriteLine({ ...base, first_top_score: 0.999, fired: false }).text).toBe('Query rewriting not needed: best score 1.00 ≥ 0.95.')
+    const ok = rewriteLine({ ...base, fired: true, kept: 'merged', top_score: 0.998, queries: ['How soon must a lost laptop be reported?'] })
+    expect(ok.text).toBe('Weak first search (best 0.94 < 0.95): translate — both result lists merged, best 1.00.')
+    expect(ok.queries).toEqual(['How soon must a lost laptop be reported?'])
+    const bad = rewriteLine({ ...base, fired: true, error: 'APIConnectionError: Connection error.' })
+    expect(bad.cls).toBe('bad')
+    expect(bad.text).toMatch(/failed \(APIConnectionError: Connection error.\); these are the first search's results/)
   })
 })

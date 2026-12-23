@@ -1523,6 +1523,12 @@ body:has(.savebar) .toast-wrap { bottom: auto; top: 76px; }
   .sp-stage:nth-child(4n + 1) .sp-link { display: none; }
 }
 
+/* Retrieval trace: the query-rewriting line (#17) */
+.trace-rewrite { font-size: 12px; color: var(--ink-muted); margin: -4px 0 10px; padding: 6px 10px; border-left: 2px solid var(--hairline); background: var(--surface); border-radius: 0 4px 4px 0; overflow-wrap: anywhere; }
+.trace-rewrite.ok { border-left-color: var(--signal); }
+.trace-rewrite.bad { border-left-color: var(--alert-line); }
+.trace-rewrite .tr-q { margin-top: 3px; color: var(--ink); }
+
 /* Effect diagrams */
 .fx { display: flex; flex-direction: column; gap: 5px; padding-top: 8px; border-top: 1px dashed var(--hairline); margin-top: 2px; min-width: 0; }
 .fx-draw { min-height: 30px; display: flex; align-items: center; min-width: 0; }
@@ -1588,6 +1594,18 @@ body:has(.savebar) .toast-wrap { bottom: auto; top: 76px; }
 .fx-arrow { color: var(--ink-subtle); font-size: 12px; }
 .fx-scan { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--cyber); box-shadow: 0 0 8px 1px var(--cyber); animation: fxscan 2.2s linear infinite; }
 @keyframes fxscan { 0% { top: 0; } 100% { top: calc(100% - 2px); } }
+
+.fx-rw { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 420px; min-width: 0; }
+.fx-rwrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(50px, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
+.fx-rwq { font-size: 11px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fx-rwbar { position: relative; height: 6px; border-radius: 3px; background: var(--elevated); }
+.fx-rwfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--cyber); }
+.fx-rwrow.fires .fx-rwfill { background: var(--signal); }
+.fx-rwcut { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink-subtle); transition: left .35s; }
+.fx-rwout { font-family: "JetBrains Mono", monospace; font-size: 10px; color: var(--ink-subtle); white-space: nowrap; }
+.fx-rwrow.fires .fx-rwout { color: var(--signal); }
+.fx-rwrow.fires .fx-rwout b { font-weight: 600; padding: 0 3px; border: 1px solid var(--signal-line); border-radius: 3px; background: var(--signal-soft); }
+.fx-rw.on .fx-rwrow.fires .fx-rwout { animation: fxlit .4s both; animation-delay: calc(var(--i) * 200ms + 200ms); }
 
 /* Reduced motion: no movement anywhere; the diagrams show their end state */
 .spipe.still *, .fx.still * { animation: none !important; transition: none !important; }

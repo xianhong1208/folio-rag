@@ -36,7 +36,9 @@ sys.path.insert(0, str(REPO / "scripts"))
 import eval_retrieval as er  # noqa: E402
 from evals import retrieval_metrics as rm  # noqa: E402
 
-TECHNIQUES = ("rewrite", "rewrite_fuse", "multi_query", "hyde", "translate")
+# The techniques rag.retrieval.query_rewrite offers. The 2026-12-23 report also measured
+# rewrite_fuse, multi_query and hyde (commit efadaeb); they were dropped.
+TECHNIQUES = ("rewrite", "translate")
 METRICS = ("recall@5", "recall@10", "mrr@10", "ndcg@10")
 PREFIX = "rag.retrieval.query_rewrite."
 
