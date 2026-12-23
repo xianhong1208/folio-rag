@@ -76,7 +76,7 @@ read through OpenAI-compatible APIs).
   console scores your own folders on Recall@k, MRR and nDCG@k.
 - **A console** at `/admin`: a Library of every document with tag, metadata, folder, type and date
   filters, content search, bulk tag / metadata edits and a document panel; folders and files, a Search Playground with the per-signal trace and PDF citations that open at the marked passage, index
-  jobs, thumbs up / down on answers, query analytics and knowledge gaps, evaluation, live settings, health and an audit log.
+  jobs, thumbs up / down on answers, query analytics and knowledge gaps, evaluation, live settings (model connections on one tab; switches with a pipeline strip and effect diagrams on the others), health and an audit log.
 - **Backup and restore in one command.** `main.py backup` archives the database, every folder's
   vectors and the stored files together, with a manifest that `main.py restore` checks; the server
   can also back up on a schedule. `main.py export-folder` / `import-folder` move one folder, with its
