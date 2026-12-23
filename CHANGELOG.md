@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Rate answers (#20).** An answer on the console's Search page has a thumbs up and a thumbs down. A thumbs down asks what was wrong (wrong answer, missing information, wrong citation, other) and takes an optional sentence; closing the question keeps the thumbs down without a reason. Rating the same answer again changes its rating. Query Analytics shows the ups and downs next to the top queries, the thumbs-down reasons, the rated questions and the latest thumbs-down with their comments, for your own folders only. Answers now carry an `answer_id` (`POST /api/admin/manage/folders/{id}/query` with `answer: true`, and the `done` frame of `…/query/stream`); new endpoint `PUT /api/admin/manage/folders/{id}/answers/{answer_id}/feedback`; `GET /api/admin/analytics` adds `feedback`. See [Answer ratings](docs/console.md#answer-ratings).
+
+### Upgrade notes
+- Migration `20261223a0f001` creates the table `AnswerFeedback` (one row per rated answer: folder, question, answer, cited chunks, rating, reason, comment, who, when). No existing table or row changes. Ratings are deleted with their folder, kept out of the query-log retention, included in full backups and left out of folder exports.
+
 ## [1.7.0] — 2026-12-23
 
 ### Security

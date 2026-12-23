@@ -1,5 +1,5 @@
 
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Text, BigInteger, Index, Boolean, Float
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Text, BigInteger, Index, Boolean, Float, JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import sessionmaker, declarative_base
@@ -225,6 +225,41 @@ class QueryLog(Base):
     __table_args__ = (
         Index('idx_querylogs_folder', 'folder_id'),
         Index('idx_querylogs_created', 'created_at'),
+    )
+
+
+class AnswerFeedback(Base):
+    """A thumbs up / down on an answer generated on the console's Search page (#20).
+
+    One row per rated answer: ``answer_id`` is issued with the answer, and rating the
+    same answer again (up → down, adding a reason) updates the row. The question, the
+    answer text and the cited chunks are stored as the person saw them, so a rating
+    still reads right after the documents change. Kept until the folder is deleted
+    (the foreign key cascades); not pruned with the query logs.
+    """
+    __tablename__ = 'AnswerFeedback'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    folder_id = Column(Integer, ForeignKey('Folders.id', ondelete='CASCADE'), nullable=False)
+    answer_id = Column(PostgresUUID(as_uuid=True), nullable=False)
+    question = Column(Text, nullable=False)
+    answer = Column(Text, nullable=False)
+    # [{"n": 1, "node_id": "…", "file_name": "…"}]: the [n] numbers shown in the answer
+    # JSON on SQLite: the unit tests run this table on an in-memory SQLite database.
+    citations = Column(JSONB().with_variant(JSON(), 'sqlite'), nullable=False, default=list,
+                       server_default='[]')
+    rating = Column(Integer, nullable=False)  # +1 up, -1 down
+    # Thumbs down only: wrong_answer / missing_info / wrong_citation / other (NULL = not given)
+    reason = Column(String(32), nullable=True)
+    comment = Column(Text, nullable=True)
+    # sub of the person who rated (NULL in open mode, where there is no person)
+    rated_by = Column(String(256), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index('uq_answerfeedback_folder_answer', 'folder_id', 'answer_id', unique=True),
+        Index('idx_answerfeedback_created', 'created_at'),
     )
 
 

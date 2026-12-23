@@ -207,11 +207,15 @@ class TestAnalytics:
                    "avg_latency_ms": 88, "top_queries": [{"query": "q", "count": 5, "avg_hits": 3}],
                    "zero_queries": [{"query": "gap", "count": 2}], "by_day": [], "days": 7,
                    "folder_id": 3}
-        with patch("db.query_log_db.QueryLogDB.analytics", return_value=payload) as m:
+        fb = {"up": 1, "down": 2, "reasons": {"other": 2}, "queries": [], "recent_down": []}
+        with patch("db.query_log_db.QueryLogDB.analytics", return_value=payload) as m, \
+             patch("db.answer_feedback_db.analytics", return_value=fb) as f:
             r = client.get("/api/admin/analytics?days=7&folder_id=3")
         assert r.status_code == 200
         assert r.json()["data"]["total"] == 12
+        assert r.json()["data"]["feedback"] == fb
         assert m.call_args.kwargs == {"folder_id": 3, "days": 7, "folder_ids": None}
+        assert f.call_args.kwargs == {"folder_id": 3, "days": 7, "folder_ids": None}
 
     def test_analytics_days_validated(self, client):
         assert client.get("/api/admin/analytics?days=0").status_code == 422

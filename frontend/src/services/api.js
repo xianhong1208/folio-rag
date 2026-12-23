@@ -40,6 +40,7 @@ export async function api(method, path, body, { notify = true } = {}) {
 
 export const get = (path) => api('GET', path)
 export const post = (path, body) => api('POST', path, body)
+export const put = (path, body) => api('PUT', path, body)
 
 // Multipart upload (one FormData per request); the browser sets the content type.
 export async function upload(path, formData) {

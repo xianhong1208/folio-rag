@@ -6,6 +6,7 @@ import { citationParts } from '../lib/citations'
 import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground } from '../lib/searchView'
 import { activeFilterCount, chipsFor, clearFilters, emptyState, removeChip, toFilter } from '../lib/libraryFilters'
 import FilterRail from '../components/FilterRail'
+import AnswerFeedback from '../components/AnswerFeedback'
 import { SlidersHorizontal, X } from 'lucide-react'
 
 // Answer text with [n] citations linked to result card #n (numbers match the cards).
@@ -154,15 +155,17 @@ export default function SearchPage() {
 
     // Streaming path: only when generating an answer without the trace view
     // (the trace needs the full non-streaming trace object).
+    // The question and folder the answer belongs to, for rating it (#20).
+    const asked = { question: query.trim(), fid }
     if (answer && !trace) {
-      setRes({ hits: [], answer: '', streaming: true })
+      setRes({ hits: [], answer: '', streaming: true, asked })
       try {
         await stream(`/api/admin/manage/folders/${fid}/query/stream`, { query, ...(filters ? { filters } : {}) }, (ev) => {
           if (ev.type === 'sources') setRes((r) => ({ ...r, hits: ev.results || [], total: ev.total }))
           else if (ev.type === 'meta') setRes((r) => ({ ...r, meta: ev }))
           else if (ev.type === 'token') setRes((r) => ({ ...r, answer: (r.answer || '') + ev.text }))
           else if (ev.type === 'done') setRes((r) => ({
-            ...r, answer: ev.answer ?? r.answer, citations: ev.citations, streaming: false,
+            ...r, answer: ev.answer ?? r.answer, citations: ev.citations, answerId: ev.answer_id, streaming: false,
             meta: r.meta ? { ...r.meta, ...(ev.confidence ? { confidence: ev.confidence } : {}) } : r.meta,
           }))
           else if (ev.type === 'error') setRes((r) => ({ ...r, err: ev.error, streaming: false }))
@@ -176,7 +179,7 @@ export default function SearchPage() {
       const r = await post(`/api/admin/manage/folders/${fid}/query`, { query, answer, trace, ...(filters ? { filters } : {}) })
       if (!ac.signal.aborted) {
         const gate = r.data.rag_gate
-        setRes({ hits: r.data.results || [], trace: r.data.trace, answer: r.data.answer, total: r.data.total_results, meta: gate, citations: gate?.citations })
+        setRes({ hits: r.data.results || [], trace: r.data.trace, answer: r.data.answer, total: r.data.total_results, meta: gate, citations: gate?.citations, answerId: r.data.answer_id, asked })
       }
     } catch (e) { if (!ac.signal.aborted) setRes({ err: e.message }) }
     if (!ac.signal.aborted) setRunning(false)
@@ -249,6 +252,10 @@ export default function SearchPage() {
             {res.streaming ? res.answer : <AnswerText text={res.answer} citations={res.citations} count={res.hits?.length} />}
             {res.streaming && <span style={{ animation: 'blink 1s step-end infinite', color: 'var(--cyber)' }}>▋</span>}
           </div>
+          {!res.streaming && res.answerId && res.asked && (
+            <AnswerFeedback key={res.answerId} fid={res.asked.fid} answerId={res.answerId}
+              shown={{ question: res.asked.question, answer: res.answer, citations: res.citations, hits: res.hits }} />
+          )}
         </div>
       )}
       {res?.skipped?.length ? <div className="sp-skipped">{skippedNote(res.skipped)}</div> : null}

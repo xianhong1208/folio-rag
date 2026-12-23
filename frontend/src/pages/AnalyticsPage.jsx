@@ -1,9 +1,21 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { BarChart3, Search } from 'lucide-react'
+import { BarChart3, Search, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { get } from '../services/api'
 import { fmtNum } from '../lib/format'
 import EmptyState from '../components/ui/EmptyState'
 import { gapRows, gapDesc } from '../lib/gaps'
+import { ratingsByQuery, reasonLabel, reasonRows, reasonSummary } from '../lib/feedback'
+
+// "▲ 3  ▼ 1" for a query's rated answers; a dash when it has none.
+function Votes({ v, always }) {
+  if (!v || (!always && !v.up && !v.down)) return <span className="fb-dash">—</span>
+  return (
+    <span className="fb-votes">
+      <span className="fb-up" title="Helpful"><ThumbsUp size={11} /> {fmtNum(v.up)}</span>
+      <span className="fb-down" title="Not helpful"><ThumbsDown size={11} /> {fmtNum(v.down)}</span>
+    </span>
+  )
+}
 
 export default function AnalyticsPage() {
   const [folders, setFolders] = useState([])
@@ -28,6 +40,8 @@ export default function AnalyticsPage() {
   }, [days, fid])
   useEffect(() => { load() }, [load])
 
+  const fb = d?.feedback
+  const rated = ratingsByQuery(fb)
   const by = d?.by_day || []
   const max = Math.max(1, ...by.map((x) => x.count))
 
@@ -81,8 +95,8 @@ export default function AnalyticsPage() {
             <div><h2>Top Queries</h2><div className="desc">Most frequent searches · avg results returned</div></div></div>
           <div className="tablewrap">
             {d?.top_queries?.length ? (
-              <table><thead><tr><th>Query</th><th>Count</th><th>Avg Hits</th></tr></thead>
-                <tbody>{d.top_queries.map((q, i) => <tr key={i}><td className="cell-main">{q.query}</td><td className="num">{fmtNum(q.count)}</td><td className="num">{q.avg_hits}</td></tr>)}</tbody></table>
+              <table><thead><tr><th>Query</th><th>Count</th><th>Avg Hits</th><th>Answers</th></tr></thead>
+                <tbody>{d.top_queries.map((q, i) => <tr key={i}><td className="cell-main">{q.query}</td><td className="num">{fmtNum(q.count)}</td><td className="num">{q.avg_hits}</td><td className="num"><Votes v={rated.get(q.query)} /></td></tr>)}</tbody></table>
             ) : <EmptyState t="No queries yet" d="Run some searches to see analytics" />}
           </div>
         </div>
@@ -96,6 +110,46 @@ export default function AnalyticsPage() {
             ) : <EmptyState t="No knowledge gaps" d="Every recent search found a relevant match — nice" />}
           </div>
         </div>
+      </div>
+
+      <div className="card an-fb">
+        <div className="card-head"><div className="icon"><ThumbsUp size={16} /></div>
+          <div><h2>Answer Ratings</h2><div className="desc">Thumbs up / down given to answers on the Search page, and why answers fell short</div></div>
+          <div className="grow" />
+          {fb ? <span className="afb-total"><Votes v={fb} always /></span> : null}
+        </div>
+        {!fb || (fb.up + fb.down) === 0 ? <EmptyState t="No rated answers yet" d="Rate answers on the Search page to see them here" /> : (
+          <div className="an-fb-grid">
+            <div>
+              <div className="sec">Thumbs-down reasons</div>
+              {reasonRows(fb).length ? reasonRows(fb).map((r) => (
+                <div className="fb-bar" key={r.code}>
+                  <span className="fb-bar-label">{r.label}</span>
+                  <span className="fb-bar-track"><span style={{ width: r.pct + '%' }} /></span>
+                  <span className="fb-bar-n">{fmtNum(r.n)}</span>
+                </div>
+              )) : <div className="fb-none">No thumbs-down in this window</div>}
+              <div className="sec" style={{ marginTop: 18 }}>Rated questions</div>
+              <div className="tablewrap">
+                <table><thead><tr><th>Question</th><th>Ratings</th><th>Reasons</th></tr></thead>
+                  <tbody>{fb.queries.map((q, i) => <tr key={i}><td className="cell-main">{q.query}</td><td className="num"><Votes v={q} /></td><td className="fb-why">{reasonSummary(q.reasons) || '—'}</td></tr>)}</tbody></table>
+              </div>
+            </div>
+            <div>
+              <div className="sec">Latest thumbs-down</div>
+              {fb.recent_down.length ? (
+                <ul className="fb-list">{fb.recent_down.map((x, i) => (
+                  <li key={i}>
+                    <div className="fb-list-q">{x.query}</div>
+                    <div className="fb-list-meta"><span className="fb-tag">{reasonLabel(x.reason || 'none')}</span>
+                      <span>{x.at ? new Date(x.at).toLocaleString() : ''}</span></div>
+                    {x.comment ? <div className="fb-list-c">“{x.comment}”</div> : null}
+                  </li>
+                ))}</ul>
+              ) : <div className="fb-none">No thumbs-down in this window</div>}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
