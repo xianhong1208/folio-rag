@@ -339,6 +339,26 @@ class AutoMergingConfig(BaseModel):
     merge_threshold: float = 0.5  # promote to the parent once the hit ratio >= this value
 
 
+# Query rewriting (#17). Measured techniques; see evals/baselines/*-query-rewrite.md.
+QUERY_REWRITE_TECHNIQUES = ("rewrite", "rewrite_fuse", "multi_query", "hyde", "translate")
+
+
+class QueryRewriteConfig(BaseModel):
+    """Search again with LLM-written queries when the first search is weak (#17).
+
+    The first search always runs as usual. Only when the reranker's best score is below
+    ``threshold`` does one LLM call write other queries, which are searched and combined
+    with the first results. Off by default; needs a reranker (without one, scores are
+    rank-based and nothing counts as weak) and ``rag.llm``.
+    """
+    enabled: bool = False
+    technique: Literal[QUERY_REWRITE_TECHNIQUES] = "rewrite"
+    # A rerank score (probability), like min_relevance.
+    threshold: float = Field(0.9, ge=0.0, le=1.0)
+    # Seconds the LLM call may take; after that the first results are returned.
+    timeout: float = Field(10.0, gt=0, le=120)
+
+
 class RAGRetrievalConfig(BaseModel):
     """RAG retrieval configuration."""
     default_top_k: int
@@ -399,6 +419,7 @@ class RAGRetrievalConfig(BaseModel):
     # by one query; the rest are listed as skipped (folder_limit). Each extra folder adds
     # its own dense + BM25 queries; the pooled rerank is capped separately.
     max_search_folders: int = Field(20, ge=1, le=200)
+    query_rewrite: QueryRewriteConfig = Field(default_factory=QueryRewriteConfig)
 
     @field_validator("ckip_device", mode="before")
     @classmethod

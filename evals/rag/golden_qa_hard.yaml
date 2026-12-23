@@ -1,0 +1,913 @@
+# Folio retrieval hard set (#17): golden questions reworded the way people really ask.
+#
+# Each item rewords one question of golden_qa.yaml (source_id) and keeps its answer and
+# evidence unchanged, so it is scored exactly like the golden set (scripts/eval_retrieval.py
+# --set hard). Drafts came from the LLM in the eval config (gpt-oss-120b); every question was
+# then rewritten or checked by hand against its source document, and dropped when the
+# rewording no longer asked for the same answer (q169, q171, q181: arithmetic or questions
+# whose rewording changed the meaning). Public corpus only (evals/rag/documents).
+#
+# style: colloquial (chat style), vague (leaves out the document's own terms), abbrev
+# (short forms such as 勞基法, WFH, sev3), typo (misspelling or wrong homophone), english
+# (English question about a Chinese source), chinese (Chinese question about an English
+# source), multipart (two questions in one; the multihop sources).
+# lang is the language of the question; type is the source question's type.
+
+- id: hard-001
+  source_id: q160
+  style: colloquial
+  type: table
+  lang: en
+  question: kettle display says E3 what does that mean
+  answer: Kettle lifted during heating
+  evidence:
+  - file: en-aster-k2-kettle-manual.md
+    spans:
+    - E3
+    - Kettle lifted during heating
+  expected_files:
+  - en-aster-k2-kettle-manual.md
+  source: 'en-aster-k2-kettle-manual.md :: 7. Error Codes and Troubleshooting'
+- id: hard-002
+  source_id: q179
+  style: vague
+  type: multihop
+  lang: en
+  question: which K2 version is more powerful, the 110 one or the 230 one?
+  answer: AK2‑230 – 2200 W
+  evidence:
+  - file: en-aster-k2-kettle-manual.md
+    spans:
+    - 'Model: AK2-110 (Taiwan / North America, 110 V) and AK2-230 (Europe / UK, 230 V)'
+  - file: en-aster-k2-kettle-manual.md
+    spans:
+    - Rated power
+    - 1500 W
+    - 2200 W
+  expected_files:
+  - en-aster-k2-kettle-manual.md
+  source: 'en-aster-k2-kettle-manual.md :: Aster K2 Smart Kettle — User Manual + en-aster-k2-kettle-manual.md'
+- id: hard-003
+  source_id: q056
+  style: colloquial
+  type: xling_zh2en
+  lang: zh
+  question: K2水壺壞了還在保固嗎 保幾年
+  answer: 自購買日起提供兩年有限保固；除垢過濾器和鍋蓋密封圈為六個月。
+  evidence:
+  - file: en-aster-k2-kettle-manual.md
+    spans:
+    - Harborlight provides a 2-year limited warranty from the date of purchase for the kettle and the
+      power base.
+    - The limescale filter and the lid seal are consumables and are covered for 6 months.
+  expected_files:
+  - en-aster-k2-kettle-manual.md
+  source: 'en-aster-k2-kettle-manual.md :: 8. Warranty and Service'
+- id: hard-004
+  source_id: q036
+  style: colloquial
+  type: en_factual
+  lang: en
+  question: when do the new 2026 prices kick in
+  answer: 1 January 2026
+  evidence:
+  - file: en-harborlight-2026-price-list.pdf
+    spans:
+    - Effective 1 January 2026.
+  expected_files:
+  - en-harborlight-2026-price-list.pdf
+  source: 'en-harborlight-2026-price-list.pdf :: Harborlight Technologies — 2026 Product Price List and
+    Service Fees'
+- id: hard-005
+  source_id: q146
+  style: abbrev
+  type: table
+  lang: zh
+  question: AK-S02 多少錢
+  answer: '180'
+  evidence:
+  - file: en-harborlight-2026-price-list.pdf
+    spans:
+    - AK-S02
+    - '180'
+  expected_files:
+  - en-harborlight-2026-price-list.pdf
+  source: 'en-harborlight-2026-price-list.pdf :: 2. Accessories and Consumables'
+- id: hard-006
+  source_id: q154
+  style: vague
+  type: table
+  lang: en
+  question: how much is the K1 kettle, the one without wifi
+  answer: 1,890
+  evidence:
+  - file: en-harborlight-2026-price-list.pdf
+    spans:
+    - Aster K1 Kettle (non-connected), 1.5 L
+    - 1,890
+  expected_files:
+  - en-harborlight-2026-price-list.pdf
+  source: 'en-harborlight-2026-price-list.pdf :: 1. Product Line-up'
+- id: hard-007
+  source_id: q151
+  style: abbrev
+  type: table
+  lang: en
+  question: how fast should a sev3 get looked at
+  answer: Ticket triaged within 1 working day
+  evidence:
+  - file: en-harborlight-incident-response-runbook.md
+    spans:
+    - SEV-3
+    - Ticket triaged within 1 working day
+  expected_files:
+  - en-harborlight-incident-response-runbook.md
+  source: 'en-harborlight-incident-response-runbook.md :: 2. Severity Levels'
+- id: hard-008
+  source_id: q173
+  style: multipart
+  type: multihop
+  lang: en
+  question: breach notification deadline vs the incident handling KPI - how many hours apart are they?
+  answer: 24 hours
+  evidence:
+  - file: en-harborlight-incident-response-runbook.md
+    spans:
+    - Harborlight's internal target is to send the first notification within 72 hours of confirming a
+      SEV-1 breach.
+  - file: zh-harborlight-2026-budget-and-travel.pdf
+    spans:
+    - 資安事件平均處理時間（小時）
+    - '48'
+  expected_files:
+  - en-harborlight-incident-response-runbook.md
+  - zh-harborlight-2026-budget-and-travel.pdf
+  source: 'en-harborlight-incident-response-runbook.md :: 4. Response Phases + zh-harborlight-2026-budget-and-travel.pdf'
+- id: hard-009
+  source_id: q061
+  style: chinese
+  type: xling_zh2en
+  lang: zh
+  question: 資安應變手冊是哪個單位在管的
+  answer: Information Security Office (ISO)
+  evidence:
+  - file: en-harborlight-incident-response-runbook.md
+    spans:
+    - 'Document owner: Information Security Office (ISO)'
+  expected_files:
+  - en-harborlight-incident-response-runbook.md
+  source: 'en-harborlight-incident-response-runbook.md :: Harborlight Technologies — Security Incident
+    Response Runbook'
+- id: hard-010
+  source_id: q185
+  style: abbrev
+  type: multihop
+  lang: en
+  question: who owns the WFH policy and how much is the home office stipend
+  answer: People Operations, NT$6,000
+  evidence:
+  - file: en-harborlight-remote-work-policy.md
+    spans:
+    - 'Policy owner: People Operations'
+  - file: en-harborlight-remote-work-policy.md
+    spans:
+    - Employees on a hybrid schedule receive a one-time home office stipend of NT$6,000
+  expected_files:
+  - en-harborlight-remote-work-policy.md
+  source: 'en-harborlight-remote-work-policy.md :: Harborlight Technologies — Remote and Hybrid Work Policy
+    + en-harborlight-remote-work-policy.md'
+- id: hard-011
+  source_id: q065
+  style: chinese
+  type: xling_zh2en
+  lang: zh
+  question: 公司筆電掉了要多久內跟IT講
+  answer: 於發現後1小時內
+  evidence:
+  - file: en-harborlight-remote-work-policy.md
+    spans:
+    - Lost or stolen devices must be reported to the IT Service Desk within 1 hour of discovery
+  expected_files:
+  - en-harborlight-remote-work-policy.md
+  source: 'en-harborlight-remote-work-policy.md :: 6. Information Security'
+- id: hard-012
+  source_id: q031
+  style: colloquial
+  type: en_factual
+  lang: en
+  question: hurt myself while working from home, how long do I have to report it
+  answer: within 24 hours
+  evidence:
+  - file: en-harborlight-remote-work-policy.md
+    spans:
+    - must be reported to the manager and People Operations within 24 hours
+  expected_files:
+  - en-harborlight-remote-work-policy.md
+  source: 'en-harborlight-remote-work-policy.md :: 7. Health and Safety'
+- id: hard-013
+  source_id: q183
+  style: multipart
+  type: multihop
+  lang: zh
+  question: 兩個小孩都不到三歲 育嬰假最多請多久 請假規則那邊又說最多多久
+  answer: 《性別平等工作法》允許最長兩年，《勞工請假規則》限制為一年，以後者較嚴格。
+  evidence:
+  - file: tw-gender-equality-in-employment-act.md
+    spans:
+    - 受僱者任職滿六個月後，於每一子女滿三歲前，得申請育嬰留職停薪，期間至該子女滿三歲止，但不得逾二年。同時撫育子女二人以上者，其育嬰留職停薪期間應合併計算，最長以最幼子女受撫育二年為限。
+  - file: tw-rules-of-leave-taking-for-workers.md
+    spans:
+    - 勞工普通傷病假超過前條第一項規定之期限，經以事假或特別休假抵充後仍未痊癒者，得予留職停薪。但留職停薪期間以一年為限。
+  expected_files:
+  - tw-gender-equality-in-employment-act.md
+  - tw-rules-of-leave-taking-for-workers.md
+  source: 'tw-gender-equality-in-employment-act.md :: 第 16 條 + tw-rules-of-leave-taking-for-workers.md'
+- id: hard-014
+  source_id: q014
+  style: abbrev
+  type: zh_factual
+  lang: zh
+  question: 性平法說誰要把性騷擾防治列進勞檢
+  answer: 主管機關
+  evidence:
+  - file: tw-gender-equality-in-employment-act.md
+    spans:
+    - 主管機關應就本法所訂之性別、性傾向歧視之禁止、性騷擾之防治及促進工作平等措施納入勞動檢查項目。
+  expected_files:
+  - tw-gender-equality-in-employment-act.md
+  source: 'tw-gender-equality-in-employment-act.md :: 第 6-1 條'
+- id: hard-015
+  source_id: q138
+  style: english
+  type: paraphrase
+  lang: en
+  question: if a civil servant gets sexually harassed by the head of the organization, where do they file
+    the complaint?
+  answer: 向上級機關、所屬主管機關或監督機關申訴。
+  evidence:
+  - file: tw-gender-equality-in-employment-act.md
+    spans:
+    - 應向上級機關（構）、所屬主管機關或監督機關申訴
+  expected_files:
+  - tw-gender-equality-in-employment-act.md
+  source: 'tw-gender-equality-in-employment-act.md :: 第 32-3 條'
+- id: hard-016
+  source_id: q092
+  style: english
+  type: xling_en2zh
+  lang: en
+  question: our company has branches in different cities - one set of work rules for everyone or one per
+    site?
+  answer: The employer may issue work rules applying to all employees of the enterprise or just to the
+    specific site.
+  evidence:
+  - file: tw-labor-standards-act-enforcement-rules.md
+    spans:
+    - 事業單位之事業場所分散各地者，雇主得訂立適用於其事業單位全部勞工之工作規則或適用於該事業場所之工作規則。
+  expected_files:
+  - tw-labor-standards-act-enforcement-rules.md
+  source: 'tw-labor-standards-act-enforcement-rules.md :: 第 40 條'
+- id: hard-017
+  source_id: q122
+  style: vague
+  type: paraphrase
+  lang: zh
+  question: 公司改上班時間要不要先公告
+  answer: 變更正常上班時間、延長工作時間、更換班別的休息時間，以及調整例假或休息日。
+  evidence:
+  - file: tw-labor-standards-act-enforcement-rules.md
+    spans:
+    - 一、依本法第三十條第二項、第三項或第三十條之一第一項第一款規定變更勞工正常工作時間。
+    - 二、依本法第三十條之一第一項第二款或第三十二條第一項、第二項、第四項規定延長勞工工作時間。
+  expected_files:
+  - tw-labor-standards-act-enforcement-rules.md
+  source: 'tw-labor-standards-act-enforcement-rules.md :: 第 20 條'
+- id: hard-018
+  source_id: q025
+  style: colloquial
+  type: zh_factual
+  lang: zh
+  question: 出差那天的工時怎麼算
+  answer: 以平時的工作時間計算；若能證明實際工作時間，則不適用此規定。
+  evidence:
+  - file: tw-labor-standards-act-enforcement-rules.md
+    spans:
+    - 以平時之工作時間為其工作時間。
+    - 但其實際工作時間經證明者，不在此限。
+  expected_files:
+  - tw-labor-standards-act-enforcement-rules.md
+  source: 'tw-labor-standards-act-enforcement-rules.md :: 第 18 條'
+- id: hard-019
+  source_id: q128
+  style: typo
+  type: paraphrase
+  lang: zh
+  question: 違反勞基法42條會被判刑麻 罰多少
+  answer: 處六個月以下有期徒刑、拘役或科或併科新臺幣三十萬元以下罰金。
+  evidence:
+  - file: tw-labor-standards-act.md
+    spans:
+    - 處六個月以下有期徒刑、拘役或科或併科新臺幣三十萬元以下罰金
+  expected_files:
+  - tw-labor-standards-act.md
+  source: 'tw-labor-standards-act.md :: 第 77 條'
+- id: hard-020
+  source_id: q116
+  style: vague
+  type: keyword
+  lang: zh
+  question: 工作規則裡面要寫薪水怎麼算跟幾號發嗎
+  answer: 工資之標準、計算方法及發放日期。
+  evidence:
+  - file: tw-labor-standards-act.md
+    spans:
+    - 二、工資之標準、計算方法及發放日期。
+  expected_files:
+  - tw-labor-standards-act.md
+  source: 'tw-labor-standards-act.md :: 第 70 條'
+- id: hard-021
+  source_id: q083
+  style: abbrev
+  type: xling_en2zh
+  lang: en
+  question: PDPA rules art 12, which item covers internal procedures for collecting and using personal
+    data
+  answer: 個人資料蒐集、處理及利用之內部管理程序
+  evidence:
+  - file: tw-personal-data-protection-act-enforcement-rules.md
+    spans:
+    - 五、個人資料蒐集、處理及利用之內部管理程序。
+  expected_files:
+  - tw-personal-data-protection-act-enforcement-rules.md
+  source: 'tw-personal-data-protection-act-enforcement-rules.md :: 第 12 條'
+- id: hard-022
+  source_id: q118
+  style: vague
+  type: keyword
+  lang: zh
+  question: 同意書跟其他條款寫在同一張紙上要怎麼處理
+  answer: 於適當位置使當事人得以知悉其內容並確認同意
+  evidence:
+  - file: tw-personal-data-protection-act-enforcement-rules.md
+    spans:
+    - 如係與其他意思表示於同一書面為之者，蒐集者應於適當位置使當事人得以知悉其內容並確認同意。
+  expected_files:
+  - tw-personal-data-protection-act-enforcement-rules.md
+  source: 'tw-personal-data-protection-act-enforcement-rules.md :: 第 15 條'
+- id: hard-023
+  source_id: q124
+  style: abbrev
+  type: paraphrase
+  lang: zh
+  question: 個資法講的醫療個資包含哪些 看診紀錄算嗎
+  answer: 包括病歷與醫師或其他醫事人員在診療、開處方、用藥、施術或處置過程中產生的所有資料。
+  evidence:
+  - file: tw-personal-data-protection-act-enforcement-rules.md
+    spans:
+    - 本法第二條第一款所稱醫療之個人資料，指病歷及其他由醫師或其他之醫事人員，以治療、矯正、預防人體疾病、傷害、殘缺為目的，或其他醫學上之正當理由，所為之診察及治療；或基於以上之診察結果，所為處方、用藥、施術或處置所產生之個人資料。
+  expected_files:
+  - tw-personal-data-protection-act-enforcement-rules.md
+  source: 'tw-personal-data-protection-act-enforcement-rules.md :: 第 4 條'
+- id: hard-024
+  source_id: q012
+  style: english
+  type: zh_factual
+  lang: en
+  question: who has to keep audit findings confidential under Taiwan's personal data law
+  answer: 參與稽核之人員
+  evidence:
+  - file: tw-personal-data-protection-act.md
+    spans:
+    - 依前條及本條參與稽核之人員，對於因執行稽核所知悉或持有之資料，負保密義務
+  expected_files:
+  - tw-personal-data-protection-act.md
+  source: 'tw-personal-data-protection-act.md :: 第 21-2 條'
+- id: hard-025
+  source_id: q172
+  style: colloquial
+  type: multihop
+  lang: zh
+  question: 偷改或刪掉別人的個資檔案最重關幾年
+  answer: 五年以下有期徒刑、拘役或科或併科新臺幣一百萬元以下罰金。
+  evidence:
+  - file: tw-personal-data-protection-act.md
+    spans:
+    - 處五年以下有期徒刑、拘役或科或併科新臺幣一百萬元以下罰金。
+  - file: tw-personal-data-protection-act-enforcement-rules.md
+    spans:
+    - 本法第二條第二款所定個人資料檔案，包括備份檔案。
+  expected_files:
+  - tw-personal-data-protection-act.md
+  - tw-personal-data-protection-act-enforcement-rules.md
+  source: 'tw-personal-data-protection-act.md :: 第 42 條 + tw-personal-data-protection-act-enforcement-rules.md'
+- id: hard-026
+  source_id: q097
+  style: vague
+  type: keyword
+  lang: zh
+  question: 公益團體幫大家打個資團體訴訟可以收錢嗎
+  answer: 不得請求報酬
+  evidence:
+  - file: tw-personal-data-protection-act.md
+    spans:
+    - 提起第三十四條第一項訴訟之財團法人或公益社團法人，均不得請求報酬。
+    - '第 39 條
+
+      財團法人或公益社團法人應將第三十四條訴訟結果所得之賠償，扣除訴訟必要費用後，分別交付授與訴訟實施權之當事人。'
+  expected_files:
+  - tw-personal-data-protection-act.md
+  source: 'tw-personal-data-protection-act.md :: 第 39 條'
+- id: hard-027
+  source_id: q007
+  style: colloquial
+  type: zh_factual
+  lang: zh
+  question: 一年請病假幾天以內老闆不能扣考績
+  answer: 十日
+  evidence:
+  - file: tw-rules-of-leave-taking-for-workers.md
+    spans:
+    - 勞工一年內請普通傷病假日數未超過十日者，除本規則或其他法律另有規定，從其規定者外，雇主不得因勞工請普通傷病假而為不利之處分。
+    - 勞工請普通傷病假超過第一項規定日數者，雇主為相關人事考核時，仍應以其工作能力、工作態度及實際績效等綜合考量，不得僅以請普通傷病假日數作為考量因素。
+  expected_files:
+  - tw-rules-of-leave-taking-for-workers.md
+  source: 'tw-rules-of-leave-taking-for-workers.md :: 第 9-1 條'
+- id: hard-028
+  source_id: q095
+  style: typo
+  type: xling_en2zh
+  lang: zh
+  question: 沒住院的普通傷病加一年最多幾天
+  answer: 30 days
+  evidence:
+  - file: tw-rules-of-leave-taking-for-workers.md
+    spans:
+    - 未住院者，一年內合計不得超過三十日。
+  expected_files:
+  - tw-rules-of-leave-taking-for-workers.md
+  source: 'tw-rules-of-leave-taking-for-workers.md :: 第 4 條'
+- id: hard-029
+  source_id: q017
+  style: english
+  type: zh_factual
+  lang: en
+  question: which kinds of leave can't cost me my perfect attendance bonus in Taiwan
+  answer: 婚假、喪假、公傷病假、公假、因妊娠未滿三個月流產請的普通傷病假以及依第七條請的事假。
+  evidence:
+  - file: tw-rules-of-leave-taking-for-workers.md
+    spans:
+    - 一、勞工請婚假、喪假、公傷病假及公假。
+    - 二、勞工因妊娠未滿三個月流產未請產假，而請普通傷病假。
+  expected_files:
+  - tw-rules-of-leave-taking-for-workers.md
+  source: 'tw-rules-of-leave-taking-for-workers.md :: 第 9 條'
+- id: hard-030
+  source_id: q126
+  style: abbrev
+  type: paraphrase
+  lang: en
+  question: which amendment says powers not given to the feds belong to the states
+  answer: '"The powers not delegated to the United States by the Constitution, nor prohibited by it to
+    the States, are reserved to the States respectively, or to the people."'
+  evidence:
+  - file: us-bill-of-rights.md
+    spans:
+    - The powers not delegated to the United States by the Constitution, nor prohibited by it to the States,
+      are reserved to the States respectively, or to the people.
+  expected_files:
+  - us-bill-of-rights.md
+  source: 'us-bill-of-rights.md :: Transcription of the 1789 Joint Resolution of Congress Proposing 12
+    Amendments to the U.S. Constitution'
+- id: hard-031
+  source_id: q115
+  style: colloquial
+  type: keyword
+  lang: en
+  question: can the army make me house soldiers in peacetime
+  answer: No Soldier shall, in time of peace be quartered in any house, without the consent of the Owner
+  evidence:
+  - file: us-bill-of-rights.md
+    spans:
+    - No Soldier shall, in time of peace be quartered in any house, without the consent of the Owner
+  expected_files:
+  - us-bill-of-rights.md
+  source: 'us-bill-of-rights.md :: Amendment III'
+- id: hard-032
+  source_id: q042
+  style: typo
+  type: en_factual
+  lang: en
+  question: when was the bill of rights ratifyed
+  answer: December 15, 1791
+  evidence:
+  - file: us-bill-of-rights.md
+    spans:
+    - These amendments were ratified December 15, 1791
+  expected_files:
+  - us-bill-of-rights.md
+  source: 'us-bill-of-rights.md :: The U.S. Bill of Rights'
+- id: hard-033
+  source_id: q101
+  style: vague
+  type: keyword
+  lang: en
+  question: should i put off updating my software
+  answer: Don't delay software updates.
+  evidence:
+  - file: us-cisa-strong-passwords.md
+    spans:
+    - Don't delay software updates.
+  expected_files:
+  - us-cisa-strong-passwords.md
+  source: 'us-cisa-strong-passwords.md :: Update Software'
+- id: hard-034
+  source_id: q040
+  style: chinese
+  type: en_factual
+  lang: zh
+  question: Secure Our World 密碼小抄哪裡可以下載
+  answer: Download the Secure Our World Passwords Tip Sheet
+  evidence:
+  - file: us-cisa-strong-passwords.md
+    spans:
+    - Download the Secure Our World Passwords Tip Sheet
+  expected_files:
+  - us-cisa-strong-passwords.md
+  source: 'us-cisa-strong-passwords.md :: Passwords Tip Sheet'
+- id: hard-035
+  source_id: q058
+  style: vague
+  type: xling_zh2en
+  lang: zh
+  question: 密碼範例那串亂碼長怎樣
+  answer: cXmnZK65rf*&DaaD
+  evidence:
+  - file: us-cisa-strong-passwords.md
+    spans:
+    - cXmnZK65rf*&DaaD
+  expected_files:
+  - us-cisa-strong-passwords.md
+  source: 'us-cisa-strong-passwords.md :: **2. Make them random**'
+- id: hard-036
+  source_id: q064
+  style: colloquial
+  type: xling_zh2en
+  lang: en
+  question: how old do you have to be to run for president and how long do you have to have lived in the
+    US
+  answer: 35 歲；14 年居民
+  evidence:
+  - file: us-constitution.md
+    spans:
+    - neither shall any Person be eligible to that Office who shall not have attained to the Age of thirty
+      five Years
+    - and been fourteen Years a Resident within the United States
+  expected_files:
+  - us-constitution.md
+  source: 'us-constitution.md :: Section. 1.'
+- id: hard-037
+  source_id: q032
+  style: vague
+  type: en_factual
+  lang: en
+  question: when was the constitution signed
+  answer: Seventeenth Day of September 1787
+  evidence:
+  - file: us-constitution.md
+    spans:
+    - Seventeenth Day of September in the Year of our Lord one thousand seven hundred and Eighty seven
+  expected_files:
+  - us-constitution.md
+  source: 'us-constitution.md :: Article. VII.'
+- id: hard-038
+  source_id: q145
+  style: typo
+  type: paraphrase
+  lang: en
+  question: how do you amend the constituion
+  answer: Proposed by a two‑thirds vote of both chambers or by a convention called at the request of two‑thirds
+    of state legislatures; ratified by three‑fourths of state legislatures or conventions.
+  evidence:
+  - file: us-constitution.md
+    spans:
+    - Congress, whenever two thirds of both Houses shall deem it necessary, shall propose Amendments
+    - ratified by the Legislatures of three fourths of the several States, or by Conventions
+  expected_files:
+  - us-constitution.md
+  source: 'us-constitution.md :: Article. V.'
+- id: hard-039
+  source_id: q043
+  style: chinese
+  type: en_factual
+  lang: zh
+  question: 防災包裡的盒裝食物要怎麼收
+  answer: In tightly closed plastic or metal containers
+  evidence:
+  - file: us-ready-build-a-kit.md
+    spans:
+    - Store boxed food in tightly closed plastic or metal containers.
+  expected_files:
+  - us-ready-build-a-kit.md
+  source: 'us-ready-build-a-kit.md :: Maintaining Your Kit'
+- id: hard-040
+  source_id: q050
+  style: vague
+  type: en_factual
+  lang: en
+  question: what safety gear goes on the extra supplies list of an emergency kit
+  answer: Fire extinguisher
+  evidence:
+  - file: us-ready-build-a-kit.md
+    spans:
+    - '- Fire extinguisher'
+  expected_files:
+  - us-ready-build-a-kit.md
+  source: 'us-ready-build-a-kit.md :: Additional Emergency Supplies'
+- id: hard-041
+  source_id: q057
+  style: chinese
+  type: xling_zh2en
+  lang: zh
+  question: 地震時躲在桌子底下要怎麼做
+  answer: 用單手抓住避難所，必要時一起移動。
+  evidence:
+  - file: us-ready-earthquakes.md
+    spans:
+    - If under shelter, hold on with one hand and be ready to move with it when the shelter moves.
+    - If not under shelter, hold on to your head and neck with both arms and hands.
+  expected_files:
+  - us-ready-earthquakes.md
+  source: 'us-ready-earthquakes.md :: 3. Hold On'
+- id: hard-042
+  source_id: q034
+  style: abbrev
+  type: en_factual
+  lang: en
+  question: FEMA hotline number after an earthquake
+  answer: 1-800-621-3362
+  evidence:
+  - file: us-ready-earthquakes.md
+    spans:
+    - call the FEMA Helpline at 1-800-621-3362.
+  expected_files:
+  - us-ready-earthquakes.md
+  source: 'us-ready-earthquakes.md :: Earthquakes'
+- id: hard-043
+  source_id: q180
+  style: multipart
+  type: multihop
+  lang: en
+  question: how many gallons of water per person per day, and who do I call after a quake
+  answer: One gallon; 1-800-621-3362
+  evidence:
+  - file: us-ready-earthquakes.md
+    spans:
+    - call the FEMA Helpline at 1-800-621-3362.
+  - file: us-ready-build-a-kit.md
+    spans:
+    - '- Water (one gallon per person per day for several days'
+  expected_files:
+  - us-ready-earthquakes.md
+  - us-ready-build-a-kit.md
+  source: 'us-ready-earthquakes.md :: Earthquakes + us-ready-build-a-kit.md'
+- id: hard-044
+  source_id: q030
+  style: colloquial
+  type: zh_factual
+  lang: zh
+  question: 港光2026全公司預算總共多少
+  answer: 135,150 千元
+  evidence:
+  - file: zh-harborlight-2026-budget-and-travel.pdf
+    spans:
+    - 全公司 2026 年核定預算合計為 135,150 千元
+  expected_files:
+  - zh-harborlight-2026-budget-and-travel.pdf
+  source: 'zh-harborlight-2026-budget-and-travel.pdf :: 一、各部門年度預算'
+- id: hard-045
+  source_id: q155
+  style: english
+  type: table
+  lang: en
+  question: R&D budget for 2026
+  answer: 56,500
+  evidence:
+  - file: zh-harborlight-2026-budget-and-travel.pdf
+    spans:
+    - 研發部
+    - 56,500
+  expected_files:
+  - zh-harborlight-2026-budget-and-travel.pdf
+  source: 'zh-harborlight-2026-budget-and-travel.pdf :: 一、各部門年度預算'
+- id: hard-046
+  source_id: q081
+  style: vague
+  type: xling_en2zh
+  lang: zh
+  question: K2 門市什麼時候才開賣
+  answer: May
+  evidence:
+  - file: zh-meeting-2026-02-aster-k2-launch.md
+    spans:
+    - 暫時將實體通路延遲至 **5 月** 再全面展開
+  expected_files:
+  - zh-meeting-2026-02-aster-k2-launch.md
+  source: 'zh-meeting-2026-02-aster-k2-launch.md :: 議程三：渠道規劃'
+- id: hard-047
+  source_id: q008
+  style: typo
+  type: zh_factual
+  lang: zh
+  question: 檸檬酸包的成本是誰在估
+  answer: 王美玲
+  evidence:
+  - file: zh-meeting-2026-02-aster-k2-launch.md
+    spans:
+    - 除垢檸檬酸包成本評估**：王美玲負責，下次會議（2026/03/20）報告結果。
+  expected_files:
+  - zh-meeting-2026-02-aster-k2-launch.md
+  source: 'zh-meeting-2026-02-aster-k2-launch.md :: 決議與待辦事項'
+- id: hard-048
+  source_id: q076
+  style: colloquial
+  type: xling_en2zh
+  lang: zh
+  question: 混合辦公幾號開始 一週要進公司幾天
+  answer: April 1; three days per week
+  evidence:
+  - file: zh-meeting-2026-05-hr-policy-review.md
+    spans:
+    - 自 4 月 1 日起
+    - 每週 **3 天進辦公室、2 天遠端
+  expected_files:
+  - zh-meeting-2026-05-hr-policy-review.md
+  source: 'zh-meeting-2026-05-hr-policy-review.md :: 議程三：混合辦公政策執行情形'
+- id: hard-049
+  source_id: q182
+  style: multipart
+  type: multihop
+  lang: en
+  question: the home office subsidy HR has paid out so far is what share of HR's 2026 budget
+  answer: 大約 15.5%
+  evidence:
+  - file: zh-meeting-2026-05-hr-policy-review.md
+    spans:
+    - 已向 **182 位** 同仁一次性發放 **6,000 元** 的居家設備補助
+  - file: zh-harborlight-2026-budget-and-travel.pdf
+    spans:
+    - 人資部
+    - 6,900
+    - 7,050
+    - +2.2%
+  expected_files:
+  - zh-meeting-2026-05-hr-policy-review.md
+  - zh-harborlight-2026-budget-and-travel.pdf
+  source: 'zh-meeting-2026-05-hr-policy-review.md :: 議程五：2026 年人資部預算及居家設備補助狀況 + zh-harborlight-2026-budget-and-travel.pdf'
+- id: hard-050
+  source_id: q019
+  style: colloquial
+  type: zh_factual
+  lang: zh
+  question: 吳承翰要交什麼 期限哪天
+  answer: 完善特休遞延申請流程文件，期限 2026/05/20。
+  evidence:
+  - file: zh-meeting-2026-05-hr-policy-review.md
+    spans:
+    - 完善特休遞延申請流程文件，上傳至公司內部平台，**期限 2026/05/20
+  expected_files:
+  - zh-meeting-2026-05-hr-policy-review.md
+  source: 'zh-meeting-2026-05-hr-policy-review.md :: 決議與待辦事項'
+- id: hard-051
+  source_id: q003
+  style: vague
+  type: zh_factual
+  lang: zh
+  question: 資安事件後客服接到幾通電話
+  answer: 312 件
+  evidence:
+  - file: zh-meeting-2026-08-security-incident-review.md
+    spans:
+    - 我們客服中心共接獲 **312** 件電話與線上諮詢
+  expected_files:
+  - zh-meeting-2026-08-security-incident-review.md
+  source: 'zh-meeting-2026-08-security-incident-review.md :: 議程四：客服回饋與支援狀況'
+- id: hard-052
+  source_id: q086
+  style: english
+  type: xling_en2zh
+  lang: en
+  question: who's writing the incident postmortem and when is it due
+  answer: 'Responsible: 江柏霖 & 法務吳承翰; Deadline: 2026/08/31'
+  evidence:
+  - file: zh-meeting-2026-08-security-incident-review.md
+    spans:
+    - '**事件檢討報告撰寫** → 負責人：江柏霖 & 法務吳承翰 合作   | 完成交付期限：2026/08/31'
+  expected_files:
+  - zh-meeting-2026-08-security-incident-review.md
+  source: 'zh-meeting-2026-08-security-incident-review.md :: 決議與待辦事項'
+- id: hard-053
+  source_id: q175
+  style: multipart
+  type: multihop
+  lang: en
+  question: after the breach how long do passwords have to be now, and is that enough per CISA
+  answer: 16 位元；符合標準。
+  evidence:
+  - file: zh-meeting-2026-08-security-incident-review.md
+    spans:
+    - 把最低長度提升到 16 位元，並限制每日錯誤嘗試次數。
+  - file: us-cisa-strong-passwords.md
+    spans:
+    - At least 16 characters—longer is stronger!
+  expected_files:
+  - zh-meeting-2026-08-security-incident-review.md
+  - us-cisa-strong-passwords.md
+  source: 'zh-meeting-2026-08-security-incident-review.md :: 議程二：處理作業 + us-cisa-strong-passwords.md'
+- id: hard-054
+  source_id: q091
+  style: english
+  type: xling_en2zh
+  lang: en
+  question: can my boss refuse my parental leave request or dock my attendance bonus for it
+  answer: The employer may not refuse the request nor treat it as absence affecting full‑attendance bonus,
+    performance appraisal, or impose other adverse measures.
+  evidence:
+  - file: tw-gender-equality-in-employment-act.md
+    spans:
+    - 受僱者依前七條之規定為請求時，雇主不得拒絕。
+    - 雇主不得視為缺勤而影響其全勤獎金、考績或為其他不利之處分。
+  expected_files:
+  - tw-gender-equality-in-employment-act.md
+  source: 'tw-gender-equality-in-employment-act.md :: 第 21 條'
+- id: hard-055
+  source_id: q049
+  style: abbrev
+  type: en_factual
+  lang: en
+  question: 7th amendment, what do I get in a civil case over $20
+  answer: Right of trial by jury
+  evidence:
+  - file: us-bill-of-rights.md
+    spans:
+    - the right of trial by jury shall be preserved
+  expected_files:
+  - us-bill-of-rights.md
+  source: 'us-bill-of-rights.md :: Amendment VII'
+- id: hard-056
+  source_id: q018
+  style: colloquial
+  type: zh_factual
+  lang: zh
+  question: K2上市會議第三次在哪開 幾點
+  answer: 2026 年 2 月 24 日（星期二）14:00‑15:30，台北總部 8F 大會議室。
+  evidence:
+  - file: zh-meeting-2026-02-aster-k2-launch.md
+    spans:
+    - '**日期**　2026 年 2 月 24 日（星期二）14:00 – 15:30'
+    - '**地點**　台北總部 8F 大會議室'
+  expected_files:
+  - zh-meeting-2026-02-aster-k2-launch.md
+  source: 'zh-meeting-2026-02-aster-k2-launch.md :: Aster K2 智慧快煮壺上市籌備會議（第 3 次）'
+- id: hard-057
+  source_id: q016
+  style: english
+  type: zh_factual
+  lang: en
+  question: what counts as indirectly identifiable data under Taiwan's PDPA rules
+  answer: 指保有該資料之公務或非公務機關僅以該資料不能直接識別，須與其他資料對照、組合、連結等，始能識別該特定之個人。
+  evidence:
+  - file: tw-personal-data-protection-act-enforcement-rules.md
+    spans:
+    - 本法第二條第一款所稱得以間接方式識別，指保有該資料之公務或非公務機關僅以該資料不能直接識別，須與其他資料對照、組合、連結等，始能識別該特定之個人。
+  expected_files:
+  - tw-personal-data-protection-act-enforcement-rules.md
+  source: 'tw-personal-data-protection-act-enforcement-rules.md :: 第 3 條'
+- id: hard-058
+  source_id: q149
+  style: vague
+  type: table
+  lang: en
+  question: how long does the 110V kettle keep warm
+  answer: up to 60 min
+  evidence:
+  - file: en-aster-k2-kettle-manual.md
+    spans:
+    - Keep-warm duration
+    - up to 60 min
+  expected_files:
+  - en-aster-k2-kettle-manual.md
+  source: 'en-aster-k2-kettle-manual.md :: 3. Technical Specifications'
+- id: hard-059
+  source_id: q053
+  style: abbrev
+  type: en_factual
+  lang: en
+  question: when does the new WFH policy start
+  answer: 1 April 2026
+  evidence:
+  - file: en-harborlight-remote-work-policy.md
+    spans:
+    - 'Effective date: 1 April 2026 (replaces HR-POL-009, "Work From Home Guidelines", 2023)'
+  expected_files:
+  - en-harborlight-remote-work-policy.md
+  source: 'en-harborlight-remote-work-policy.md :: Harborlight Technologies — Remote and Hybrid Work Policy'

@@ -387,6 +387,7 @@ async def _query(
     offset: Optional[int] = None,
     file_ids: Optional[List[str]] = None,
     filters: Optional[dict] = None,
+    rewrite: Optional[bool] = None,
 ) -> list:
     """Shared backend query for all per-folder MCP tools.
 
@@ -407,6 +408,8 @@ async def _query(
         file_ids: mode=search: only these documents of the folder (ids from
             folio_find or mode=list); ids of other folders are ignored.
         filters: mode=search: only documents matching this document filter.
+        rewrite: mode=search: rewrite the question when the first search is weak
+            (None = rag.retrieval.query_rewrite.enabled).
 
     Returns:
         ``list[TextContent | RagFile]`` — the first element is the JSON payload
@@ -436,6 +439,7 @@ async def _query(
             offset=offset,
             file_ids=file_ids,
             filters=filters,
+            **({"rewrite": rewrite} if rewrite is not None else {}),
         )
 
         content_blocks: list = [_json_block(response)]

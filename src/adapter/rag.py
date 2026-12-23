@@ -186,6 +186,7 @@ class RAGAdapter:
         offset: Optional[int] = None,
         file_ids: Optional[List[str]] = None,
         filters: Optional[dict] = None,
+        rewrite: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Delegates to RAGQueryService — MCP agentic three-mode (search / list / read)."""
         return await self._query_svc.query_agentic(
@@ -200,6 +201,7 @@ class RAGAdapter:
             offset=offset,
             file_ids=file_ids,
             filters=filters,
+            rewrite=rewrite,
         )
 
     async def delete_document_index(self, file_id: int, token: str) -> bool:

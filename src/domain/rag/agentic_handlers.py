@@ -226,6 +226,7 @@ async def handle_search(
     expand_context: bool,
     token_budget: Optional[int] = None,
     scope: Optional[dict] = None,
+    rewrite: Optional[bool] = None,
 ) -> dict:
     """mode='search' — primary hybrid + auto-merge (async: retrieval runs off the event loop).
 
@@ -236,7 +237,9 @@ async def handle_search(
     ``similarity_cutoff`` is accepted for backward compatibility and ignored: the
     ranking is rank fusion (+ rerank), whose scores a similarity threshold does
     not apply to. ``token_budget`` (default ``rag.retrieval.mcp_response_token_budget``)
-    caps the estimated size of the response.
+    caps the estimated size of the response. ``rewrite`` turns query rewriting on or
+    off for this call (None = ``rag.retrieval.query_rewrite.enabled``); when it was
+    considered, the response carries ``rewrite`` (see query_rewrite.maybe_rewrite).
     """
     start = time.perf_counter()
     top_k = clamp_top_k(top_k)
@@ -276,8 +279,14 @@ async def handle_search(
             "results": [],
         }
 
+    from src.domain.rag.hybrid_search import SearchSettings
+    from src.domain.rag.query_rewrite import rewrite_for_request
+
     scope_info = None
-    settings = None
+    # None = the retriever reads the live settings itself; built here only when this
+    # call overrides something (the rewrite switch, a document scope).
+    settings = (SearchSettings.from_config(rewrite=rewrite_for_request(rewrite))
+                if rewrite is not None else None)
     if scope is not None:
         ids = tuple(scope.get("file_ids") or ())
         scope_info = {"file_ids": len(ids)}
@@ -291,8 +300,7 @@ async def handle_search(
             log_op_debug(logger, "SEARCH_DONE", folder_id=folder.id,
                          msg="results=0 hint=scope_empty (no document matches the filters)")
             return response
-        from src.domain.rag.hybrid_search import SearchSettings
-        settings = SearchSettings.from_config(file_ids=ids)
+        settings = (settings or SearchSettings.from_config()).with_overrides(file_ids=ids)
 
     try:
         results: List[MergedResult] = await retriever.aquery(
@@ -339,6 +347,9 @@ async def handle_search(
     if scope_info is not None:
         response["scope"] = scope_info
     outcome = getattr(retriever, "last_outcome", None)
+    rewrite_info = getattr(outcome, "rewrite", None)
+    if isinstance(rewrite_info, dict):
+        response["rewrite"] = rewrite_info
     min_relevance = configured_min_relevance()
     apply_relevance(response, reranked=score_type == "rerank",
                     top_score=getattr(outcome, "top_score", None),
@@ -395,7 +406,11 @@ async def handle_search(
             f"low_relevance={response.get('low_relevance')} "
             f"tokens~{response.get('response_tokens_estimated')} "
             f"hint={hint_reason} "
-            f"elapsed={elapsed_ms:.0f}ms"
+            + (f"rewrite={rewrite_info.get('technique')}:"
+               f"{'fired' if rewrite_info.get('fired') else 'not_weak'}"
+               f"{':error' if rewrite_info.get('error') else ''} "
+               if isinstance(rewrite_info, dict) else "")
+            + f"elapsed={elapsed_ms:.0f}ms"
             + (f" stages_ms={timings}" if isinstance(timings, dict) else "")
         ),
     )
