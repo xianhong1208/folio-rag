@@ -9,6 +9,8 @@ import { docId, fileType } from '../lib/libraryFilters'
 import ChunkText from './ui/ChunkText'
 import ChunkViewer from './ChunkViewer'
 import { snippetPlace } from '../lib/searchView'
+import { pdfTarget } from '../lib/citations'
+import { PdfChip, PdfModal } from './PdfOpen'
 
 // One document of the Library: its details, its tags / metadata / description
 // (editable), a download, and a search inside it (a folder search limited by
@@ -25,6 +27,7 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState(null) // { results, err, running }
   const [viewing, setViewing] = useState(false) // the side-by-side chunk view is open
+  const [pdf, setPdf] = useState(null) // a passage open in the PDF viewer (#19)
   const closeRef = useRef(null)
 
   useEffect(() => {
@@ -43,12 +46,12 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
   }, [id])
 
   useEffect(() => {
-    if (viewing) return // Esc closes the chunk view first
+    if (viewing || pdf) return // Esc closes the chunk view or the PDF first
     closeRef.current?.focus()
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, viewing])
+  }, [onClose, viewing, pdf])
 
   const d = full || doc
   const folder = d.folder || {}
@@ -80,6 +83,7 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
   return (
     <div className="drawer-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       {viewing && <ChunkViewer folderId={folder.id} fileId={id} fileName={d.name} onClose={() => setViewing(false)} />}
+      <PdfModal target={pdf} onClose={() => setPdf(null)} />
       <div className="drawer" role="dialog" aria-label={'Document ' + d.name}>
         <div className="dr-head">
           <div className="dr-title">
@@ -138,17 +142,21 @@ export default function DocDrawer({ doc, onClose, onSaved }) {
                 : hits.running ? <div className="dr-note">searching…</div>
                   : hits.err ? <div className="dr-msg bad">{hits.err}</div>
                     : hits.results.length === 0 ? <div className="dr-note">No passage of this document matches.</div>
-                      : hits.results.map((h, i) => (
+                      : hits.results.map((h, i) => {
+                        const target = pdfTarget({ fileName: d.name, fileId: id, folderId: folder.id, page: h.metadata?.page, text: h.text })
+                        const place = snippetPlace({ page: target ? null : h.metadata?.page, headings: h.metadata?.headings })
+                        return (
                         <div className="chunk-row" key={i}>
                           <div className="c-head">
                             <span className="c-idx">#{i + 1}</span>
-                            {snippetPlace({ page: h.metadata?.page, headings: h.metadata?.headings }) &&
-                              <span className="c-meta">{snippetPlace({ page: h.metadata?.page, headings: h.metadata?.headings })}</span>}
+                            {target && <PdfChip target={target} onOpen={setPdf} />}
+                            {place && <span className="c-meta">{place}</span>}
                             <span className="c-meta" style={{ marginLeft: 'auto' }}>score {h.score != null ? h.score.toFixed(3) : '—'}</span>
                           </div>
                           <ChunkText text={h.text} contentType={h.metadata?.content_type} className="c-text" />
                         </div>
-                      ))}
+                        )
+                      })}
             </div>
           </div>
         </div>

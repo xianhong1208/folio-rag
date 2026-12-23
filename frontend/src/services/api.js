@@ -62,6 +62,13 @@ export async function uploadRaw(path, file, contentType = 'application/x-tar') {
   try { return await res.json() } catch { return null }
 }
 
+// GET a file's bytes (the PDF viewer, #19); errors as for api().
+export async function getBytes(path, signal) {
+  const res = await fetch(API_BASE + path, { headers: requestHeaders('GET', { json: false }), credentials: 'same-origin', signal })
+  if (!res.ok) throw await toError(res)
+  return new Uint8Array(await res.arrayBuffer())
+}
+
 // POST a request and consume a Server-Sent Events stream, invoking onEvent(obj)
 // once per `data:` frame. Resolves when the stream ends; rejects on HTTP error
 // or an aborted signal. Frames are JSON; malformed frames are skipped.
