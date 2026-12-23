@@ -72,7 +72,7 @@ OCR 只會拆成零散文字的表格、圖表與手寫,並把 GPU 記憶體、�
 
 5. **重新啟動 Folio。** 啟動記錄會寫
    `Document parsing (vision) endpoint https://… — openai-compatible / qwen3-vl-8b [pdf=vision, images=vision]`。
-6. **測試。** 在 *Settings → Indexing* 的 Document Parsing 按 **Test**(用已存的設定送出一張很小的圖片)。再上傳一份
+6. **測試。** 在 *Settings → Models* 的 Vision model 按 **Test connection**(用已存的設定送出一張很小的圖片)。再上傳一份
    掃描的 PDF,搜尋其中一句話。
 
 `VISION_CA_FILE` 和 `ASR_CA_FILE` 一樣是**加進**原本的信任清單。金鑰錯誤時檔案會以
@@ -161,7 +161,7 @@ whisper 自行偵測語言,和給它語言提示一樣好。改用端點也把 G
 
 5. **檢查 `config/models.yaml`**:`rag.asr.provider` 為 `openai-compatible`(或不寫),`enabled: true`。
    重新啟動 Folio。
-6. **測試。** 在主控台的 *Settings → Speech* 按 **Test**:它會用已存的設定送出半秒靜音並顯示結果。再上傳一段短錄音
+6. **測試。** 在主控台的 *Settings → Models* 的 Speech-to-text model 按 **Test connection**:它會用已存的設定送出半秒靜音並顯示結果。再上傳一段短錄音
    到資料夾,搜尋其中一句話。
 
 `ASR_CA_FILE` 是**加進**原本的信任清單,所以其他模型呼叫(例如公有雲 API)照常運作。改設 `SSL_CERT_FILE`

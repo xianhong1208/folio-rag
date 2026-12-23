@@ -32,9 +32,21 @@ Paste the token on the login screen. Folders created before 1.4.1 belong to the 
 | **Index Jobs** | Live stream of indexing jobs with progress; cancel a running job. |
 | **Query Analytics** | Volume, latency, zero-result rate, top queries and knowledge gaps, and the [answer ratings](#answer-ratings) given on the Search page. |
 | **Evaluation** | Auto-generate a question set and score `production` (same call as `/api/rag/query`), `vector`-only and `bm25`-only on Recall@k · MRR · nDCG@k; baseline deltas only against runs on the same question set. |
-| **Settings** | Live, persisted configuration for Embedding / LLM / Contextual Retrieval / Reranker / Speech-to-Text / Retrieval, with retrieval presets and connection tests. Changing anything needs `rag:admin`. |
+| **Settings** | Live, persisted configuration in four tabs: **Models** (every model connection, with a Test button each), **Indexing**, **Retrieval** and **Speech** (switches and tuning), with retrieval presets. Changing anything needs `rag:admin`. See [below](#settings). |
 | **System Health** | Live connectivity to every external dependency. |
 | **Audit Log** | A timeline of every runtime settings change and who made it (`rag:admin`). |
+
+## Settings
+
+Edits from every tab collect in one bar at the bottom and take effect when you **Apply** them (**Review** lists each change with an undo). Each setting has one sentence under its name; an **(i)** next to the name holds the details.
+
+- **Models** holds every model connection and nothing else: embedding, the LLM (with an optional contextual-prefix model), and the reranker, vision and speech-to-text models — provider, model, endpoint, key, timeouts, retries and templates, each section with **Test connection**. The role cards on top say where each role runs.
+- **Indexing**, **Retrieval** and **Speech** hold the switches and tuning: PDF parsing mode and page limits, contextual retrieval, the retrieval knobs, the reranker's on/off and thresholds, and transcription. A switch that is on while its model is not set (reranker on without a rerank model, PDF parsing `vision` without a vision model, transcription on without an endpoint) shows **Needs a model →**, a link to that model on the Models tab.
+- These three tabs start with the **pipeline strip**: upload → parse → chunk → context → embed → search → rerank → answer. Click a stage to open its settings. A stage that is switched off (contextual retrieval, the reranker) drops out and the items hop over it; PDFs without a vision model take the text layer; audio shows whether it is transcribed or refused. The strip follows unapplied edits, so you see the effect before you apply.
+- Top K, similarity cutoff, the reranker threshold, auto-merging, neighbour expansion, hybrid fusion, contextual retrieval and PDF parsing each have a small diagram of their effect on sample data, with a one-line caption, following the value in the form.
+- With *reduce motion* set in the operating system, nothing moves: the strip and the diagrams show their end state.
+
+Old links of the form `/settings/<section>` (for example `/settings/reranker`) still open the tab that holds that section's switches.
 
 ## Answer ratings
 

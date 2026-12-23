@@ -1,28 +1,35 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Layers, Sparkles, List, ArrowDownUp, Mic, SlidersHorizontal, ScanText } from 'lucide-react'
 import { get, post, api } from '../services/api'
 import { fmtNum } from '../lib/format'
-import { META, FIELDS, PRESETS, sectionOf, normalizeValue, keyIndicator, runsLabel, probeText } from '../lib/settings-config'
+import { META, FIELDS, PRESETS, normalizeValue, keyIndicator, runsLabel, probeText } from '../lib/settings-config'
 import { useModal } from '../contexts/ModalContext'
 import { useToast } from '../contexts/ToastContext'
 import { useSession } from '../contexts/SessionContext'
 import PageCap from '../components/PageCap'
-import { TABS, OVERRIDE_SECTIONS, tabFromParam, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from '../lib/settings-changes'
+import { TABS, OVERRIDE_SECTIONS, tabFromParam, fieldsOn, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from '../lib/settings-changes'
+import { pipelineStages, missingModel, sectionAnchor, fieldAnchor } from '../lib/settings-pipeline'
+import PipelineStrip from '../components/settings/PipelineStrip'
+import EffectDemo from '../components/settings/EffectDemo'
+import InfoTip from '../components/settings/InfoTip'
+import { useReducedMotion } from '../components/settings/motion'
 
 const ICON = { layers: Layers, spark: Sparkles, list: List, sort: ArrowDownUp, mic: Mic, sliders: SlidersHorizontal, scan: ScanText }
 
-function Field({ path, f, value, entry, onChange, disabled, pending }) {
+function Field({ path, f, value, entry, onChange, disabled, pending, get, reduced }) {
   const wide = f.type === 'textarea'
   const isBool = f.type === 'bool'
   const overridden = entry?.overridden
   const setV = (v) => onChange(path, normalizeValue(f, v))
   const key = f.type === 'secret' ? keyIndicator(entry) : null
+  const need = get ? missingModel(path, get) : null
 
   return (
-    <div className={'field' + (wide ? ' wide' : '') + (pending ? ' pending' : '')}>
+    <div id={fieldAnchor(path)} className={'field' + (wide ? ' wide' : '') + (pending ? ' pending' : '')}>
       <div className="f-head">
         <label htmlFor={isBool ? undefined : path}>{f.label}</label>
+        <InfoTip text={f.more} label={'About ' + f.label} />
         <div className="grow" />
         {key && <span className={'pill ' + key.cls} title="API keys are never shown; only whether one is set and which environment variable it comes from">{key.text}</span>}
         {pending && <span className="pend" title="Changed here, not applied yet">pending</span>}
@@ -32,6 +39,7 @@ function Field({ path, f, value, entry, onChange, disabled, pending }) {
         )}
       </div>
       {f.hint && <div className="hint">{f.hint}</div>}
+      {need && <Link className="needs-model" to={need.href}>Needs a model → {need.label}</Link>}
       {isBool ? null
         : f.type === 'select' ? (
           <select id={path} value={value ?? ''} disabled={disabled} onChange={(e) => setV(e.target.value)}>
@@ -53,6 +61,7 @@ function Field({ path, f, value, entry, onChange, disabled, pending }) {
           <input id={path} type={f.type === 'number' ? 'number' : 'text'} value={value ?? ''} disabled={disabled}
             onChange={(e) => setV(f.type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)} />
         )}
+      {get && <EffectDemo path={path} get={get} reduced={reduced} />}
     </div>
   )
 }
@@ -107,6 +116,7 @@ export default function SettingsPage() {
   const [review, setReview] = useState(false)
   const [probe, setProbe] = useState({}) // sec -> {cls,text}
 
+  const reduced = useReducedMotion()
   const loc = useLocation()
   const navigate = useNavigate()
   const param = loc.pathname.split('/').filter(Boolean)[1]
@@ -123,6 +133,18 @@ export default function SettingsPage() {
     setView({ profile: r.data.profile, roles: r.data.roles || [], usage: r.data.usage || {} })
   }, [])
   useEffect(() => { loadSettings().catch(() => {}) }, [loadSettings])
+
+  // /settings/<tab>#<anchor> (a pipeline stage, a "needs a model" link) scrolls to that section
+  // or field once it is on the page, and marks it briefly.
+  useEffect(() => {
+    if (!state || !loc.hash) return undefined
+    const el = document.getElementById(decodeURIComponent(loc.hash.slice(1)))
+    if (!el) return undefined
+    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    el.classList.add('flash')
+    const t = setTimeout(() => el.classList.remove('flash'), 1600)
+    return () => { clearTimeout(t); el.classList.remove('flash') }
+  }, [state, loc.hash, loc.key, tabKey, reduced])
 
   const changes = useMemo(() => diffChanges(dirty, state), [dirty, state])
   const perTab = changesPerTab(changes)
@@ -196,20 +218,21 @@ export default function SettingsPage() {
 
   const block = (sec) => {
     const meta = META[sec]
-    const paths = Object.keys(FIELDS).filter((p) => sectionOf(p) === sec && p in state)
+    const paths = fieldsOn(tabKey, sec).filter((p) => p in state)
     if (!paths.length) return null
     const Icon = ICON[meta.icon] || SlidersHorizontal
     const pr = probe[sec]
+    const onModels = tabKey === 'models'
     return (
-      <section key={sec} id={'sec-' + sec.replaceAll('.', '-')} className={'set-block' + (meta.warn ? ' warnband' : '')}>
-        <div className="sec"><Icon size={12} className="sec-ico" />{meta.title} <span className="r">{meta.desc}</span></div>
-        {meta.warn && <div className="warnnote"><span>⚠</span><span>{meta.warn}</span></div>}
+      <section key={sec} id={sectionAnchor(sec)} className={'set-block' + (meta.warn && onModels ? ' warnband' : '')}>
+        <div className="sec"><Icon size={12} className="sec-ico" />{(onModels && meta.modelTitle) || meta.title} <span className="r">{meta.desc}<InfoTip text={meta.more} label={'About ' + meta.title} /></span></div>
+        {meta.warn && onModels && <div className="warnnote"><span>⚠</span><span>{meta.warn}</span></div>}
         <div className="fields">
           {paths.map((p) => (
-            <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} />
+            <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} get={valOf} reduced={reduced} />
           ))}
         </div>
-        {meta.probe && !readOnly && (
+        {meta.probe && onModels && !readOnly && (
           <div className="set-foot">
             <button className="btn-ghost sm" onClick={() => testConn(sec)}>Test connection</button>
             {pr && <span className={'probe-result ' + pr.cls}>{pr.text}</span>}
@@ -219,9 +242,8 @@ export default function SettingsPage() {
     )
   }
 
-  const main = tab.sections.filter((s) => !OVERRIDE_SECTIONS.includes(s))
-  const overrides = tab.sections.filter((s) => OVERRIDE_SECTIONS.includes(s))
-  const overridesPending = changes.some((c) => overrides.includes(c.section))
+  const overridesPending = changes.some((c) => OVERRIDE_SECTIONS.includes(c.section))
+  const stages = tabKey === 'models' ? null : pipelineStages(valOf, pendingPaths)
 
   return (
     <div id="view-settings" className={changes.length ? 'has-savebar' : undefined}>
@@ -241,15 +263,12 @@ export default function SettingsPage() {
         </div>
       )}
       {tabKey === 'models' && (
-        <dl className="set-notes" aria-label="How settings work">
-          <dt>apply</dt>
-          <dd>Edits collect in the bar at the bottom and take effect when you <b>Apply</b> them. They survive restarts.</dd>
-          <dt>override</dt>
-          <dd><span className="ovr">Overridden</span> marks a value that differs from the config files (<code>config/*.yaml</code>).</dd>
-          <dt>keys</dt>
-          <dd>Give a key as <code>{'${ENV_VAR}'}</code> to keep it out of the database (required under the cloud profile): only a variable that <code>config/models.yaml</code> uses as a model key, for the same server it uses it with. Otherwise type the key. Moving a model to another server (another scheme, host or port in its base URL) clears its key: enter the key for the new server in the same change.</dd>
-        </dl>
+        <p className="set-notes">
+          Edits wait in the bar at the bottom until you <b>Apply</b> them.
+          <InfoTip label="How settings work" text={'Applied edits survive restarts. "Overridden" marks a value that differs from the config files (config/*.yaml). Give a key as ${ENV_VAR} to keep it out of the database (required under the cloud profile): only a variable that config/models.yaml uses as a model key, for the same server it uses it with. Otherwise type the key. Moving a model to another server (another scheme, host or port in its base URL) clears its key: enter the key for the new server in the same change.'} />
+        </p>
       )}
+      {stages && <PipelineStrip stages={stages} reduced={reduced} onGo={(href) => navigate(href)} />}
       {tabKey === 'models' && <RolesPanel view={view} readOnly={readOnly} probes={roleProbe} onProbe={runProbe} />}
       {tabKey === 'retrieval' && (
         <div className="preset-bar">
@@ -262,13 +281,12 @@ export default function SettingsPage() {
 
       {state == null ? <div className="sec">loading…</div> : (
         <>
-          {main.map(block)}
-          {overrides.length > 0 && (
-            <details className="overrides" open={overridesPending || undefined}>
+          {tab.sections.map((sec) => (OVERRIDE_SECTIONS.includes(sec) ? (
+            <details key={sec} className="overrides" open={overridesPending || undefined}>
               <summary><span className="sec">Contextual-prefix override <span className="r">optional · a small, fast model is enough · empty fields inherit the LLM above</span></span></summary>
-              {overrides.map(block)}
+              {block(sec)}
             </details>
-          )}
+          ) : block(sec)))}
         </>
       )}
 

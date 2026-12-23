@@ -42,8 +42,10 @@ describe('per-role settings', () => {
       expect(path.startsWith('rag.answer_llm')).toBe(false)
       expect(path.startsWith('rag.eval_llm')).toBe(false)
     }
-    expect(META['rag.contextual_llm'].desc).toMatch(/one short sentence/)
-    expect(META['rag.contextual_llm'].desc).toMatch(/small, fast model/)
+    // The sentence plus its (i) details (#93 moved the long text into a tooltip).
+    const said = (m) => [m.desc, m.more].join(' ')
+    expect(said(META['rag.contextual_llm'])).toMatch(/one short sentence/)
+    expect(said(META['rag.contextual_llm'])).toMatch(/small, fast model/)
   })
   it('offers no in-process speech-to-text, and the Chinese script choice', () => {
     expect(FIELDS).not.toHaveProperty('rag.asr.provider')
@@ -56,7 +58,7 @@ describe('per-role settings', () => {
     expect(FIELDS['rag.parsing.pdf'].nullable).toBeFalsy()
     expect(JSON.stringify({ ...META, ...FIELDS })).not.toMatch(/docling|"local"|"cloud"/)
     expect(Object.keys(FIELDS).some((p) => p.startsWith('rag.docling'))).toBe(false)
-    expect(META['rag.parsing'].desc).toMatch(/text layer/)
+    expect([META['rag.parsing'].desc, META['rag.parsing'].more].join(' ')).toMatch(/text layer/)
   })
   it('every api_key field is a secret input', () => {
     for (const [path, f] of Object.entries(FIELDS)) if (path.endsWith('.api_key')) expect(f.type).toBe('secret')

@@ -32,9 +32,21 @@
 | **Index Jobs** | 索引任務即時串流與進度;可取消執行中的任務。 |
 | **Query Analytics** | 查詢量、延遲、零結果率、熱門查詢與知識缺口,以及在 Search 頁給的[答案評分](#答案評分)。 |
 | **Evaluation** | 自動生成題組,對 `production`(與 `/api/rag/query` 同一路徑)、純 `vector`、純 `bm25` 評 Recall@k · MRR · nDCG@k;基準差異只與同一題組的歷次結果比較。 |
-| **Settings** | Embedding / LLM / Contextual Retrieval / Reranker / Speech-to-Text / Retrieval 的即時、持久化設定,含檢索預設與連線測試。修改需要 `rag:admin`。 |
+| **Settings** | 即時、持久化的設定,分四個分頁:**Models**(所有模型連線,各自有 Test 按鈕)、**Indexing**、**Retrieval** 與 **Speech**(功能開關與調校),含檢索預設。修改需要 `rag:admin`。見[下方](#settings)。 |
 | **System Health** | 每個外部相依的即時連線狀態。 |
 | **Audit Log** | 每次執行期設定變更與變更者的時間軸(`rag:admin`)。 |
+
+## Settings
+
+每個分頁的修改都會集中在底部的同一條列,按 **Apply** 才生效(**Review** 會列出每一項修改,可以個別復原)。每個設定的名稱下方只有一句說明,細節放在名稱旁的 **(i)**。
+
+- **Models** 只放模型連線:embedding、LLM(可另設 contextual prefix 專用模型),以及 reranker、視覺與語音轉文字模型——provider、model、endpoint、key、逾時、重試與範本,每一段都有 **Test connection**。上方的角色卡說明每個角色在哪裡執行。
+- **Indexing**、**Retrieval** 與 **Speech** 放功能開關與調校:PDF 解析模式與頁數上限、contextual retrieval、各項檢索參數、reranker 的開關與門檻,以及語音轉錄。開關打開了但對應模型沒設定時(開了 reranker 卻沒有 rerank 模型、PDF 解析選 `vision` 卻沒有視覺模型、開了轉錄卻沒有端點),會顯示 **Needs a model →**,連到 Models 分頁的那個模型。
+- 這三個分頁最上方是**流程條**:upload → parse → chunk → context → embed → search → rerank → answer。點一個階段就會打開它的設定。關掉的階段(contextual retrieval、reranker)會降下來,資料從上方繞過;沒有視覺模型時 PDF 走文字層;音訊會標示是轉錄還是拒收。流程條跟著尚未套用的修改變化,套用前就看得到效果。
+- Top K、similarity cutoff、reranker 門檻、auto-merging、鄰近 chunk 擴展、hybrid fusion、contextual retrieval 與 PDF 解析,各有一張以範例資料呈現效果的小圖與一行說明,跟著表單裡的值變化。
+- 作業系統設定了「減少動態效果」時,畫面不會有任何移動:流程條與小圖直接顯示最後的狀態。
+
+舊的 `/settings/<section>` 連結(例如 `/settings/reranker`)仍會打開放著該段開關的分頁。
 
 ## 答案評分
 
