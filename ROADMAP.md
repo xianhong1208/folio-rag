@@ -47,16 +47,18 @@ phone.
 
 **1.6.1 (2026-12-22).** MCP Gate tool approvals and access rules on `/mcp`, off by default: only tools approved in MCP Gate are listed and callable, per-token rules apply, and a missing scope gets a step-up answer; one approval covers every folder. Folder descriptions are added per caller, so two people with a folder of the same name no longer see each other's description.
 
+**1.7.0 (2026-12-23).** See and fix your chunks: the chunk viewer shows the document as Folio read it next to its chunks, with each chunk's passage highlighted and tables drawn as tables; a chunk's text and context can be edited in place, and search uses the new text at once. Files indexed before 1.7 map chunks to pages until they are re-indexed.
+
 Details: [CHANGELOG.md](CHANGELOG.md).
 
 ## Next
 
 | Version | What you get |
 |---|---|
-| **1.7: better answers** | **Query rewriting and multi-query**, with HyDE and translation as opt-ins. Each one is kept only if the golden set improves. **Figures** described by a vision model, so they can be found. **Citations open the PDF** at the highlighted passage. **Thumbs up / down** on answers. |
-| **1.8: folders that stay current** | **Sources** for a folder: a URL or sitemap, a Git repository, a directory on the server, S3 or WebDAV. They **re-sync on a schedule**, only what changed, and files removed at the source are removed from the folder. |
-| **1.9: conversations** | **Chat history**, **follow-up questions** that keep the context, and **export** of a conversation. |
-| **1.10: Notion and Google Drive** | **Notion** and **Google Drive** connectors, built on the 1.8 sources. |
+| **1.8: better answers** | **Query rewriting and multi-query**, with HyDE and translation as opt-ins. Each one is kept only if the golden set improves. **Figures** described by a vision model, so they can be found. **Citations open the PDF** at the highlighted passage. **Thumbs up / down** on answers. |
+| **1.9: folders that stay current** | **Sources** for a folder: a URL or sitemap, a Git repository, a directory on the server, S3 or WebDAV. They **re-sync on a schedule**, only what changed, and files removed at the source are removed from the folder. |
+| **1.10: conversations** | **Chat history**, **follow-up questions** that keep the context, and **export** of a conversation. |
+| **1.11: Notion and Google Drive** | **Notion** and **Google Drive** connectors, built on the 1.9 sources. |
 
 Not planned for now: sharing a folder with other people (see Later).
 
@@ -98,13 +100,12 @@ fragmented chunks and weak precision. Both ideas below complement it rather than
 
 Kept here so they are not lost; none of them is planned.
 
-- Tune the fusion weights per folder from the 1.7 thumbs up / down, instead of one global setting.
+- Tune the fusion weights per folder from the 1.8 thumbs up / down, instead of one global setting.
 - Read-only and manage roles in the console, beyond today's two tiers (any token / `rag:admin`).
 - Instant revocation through RFC 7662 introspection on every request (today: the revocation feed,
   within one poll interval).
 - Tracing of each query across the pipeline (vector → BM25 → fusion → rerank) beyond the single
   query trace in the Search Playground.
-- Keep a table's original Markdown in the chunk metadata, so tables display without loss.
 
 ## Known limitations
 

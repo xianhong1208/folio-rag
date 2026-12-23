@@ -34,7 +34,7 @@ from src.domain.rag.docling_loader import (
 )
 from src.domain.rag.asr_provider import AsrProvider, create_asr_provider
 from src.domain.rag.chunk_identity import token_budgets
-from src.domain.rag.han_script import strip_invisible
+from src.domain.rag.text_clean import clean_text  # noqa: F401  (re-exported)
 from src.domain.rag.audio_defense import (
     _AUDIO_TRIM_EXTENSIONS,
     _filter_whisper_hallucinations,
@@ -43,20 +43,6 @@ from src.domain.rag.audio_defense import (
 from src.storage.file_storage import FileStorage
 
 logger = get_api_logger()
-
-def clean_text(text: str) -> str:
-    """Strip NUL and control characters (rejected by PostgreSQL; commonly sourced from PDF
-    font tables / ICC profiles), zero-width characters (they split keyword tokens), and
-    turn no-break / thin spaces into plain spaces."""
-    if not text:
-        return text
-    cleaned = strip_invisible(text).replace('\x00', '')
-    cleaned = ''.join(
-        char for char in cleaned
-        if char in ('\n', '\t', '\r') or ord(char) >= 32
-    )
-    return cleaned
-
 
 def _md_cell(value: str) -> str:
     return " ".join((value or "").split()).replace("|", "\\|")
@@ -203,6 +189,8 @@ class DocumentLoader:
                 raise ValueError(f"Empty content extracted from {file_name}")
             doc = Document(text=content, metadata=base_metadata, doc_id=doc_id)
             doc.metadata["_docling_chunks"] = chunk_texts
+            if warnings.get("view"):
+                doc.metadata["_view"] = warnings["view"]
             if warnings.get("warning"):
                 doc.metadata["_parse_warning"] = warnings["warning"]
             return doc
@@ -226,6 +214,10 @@ class DocumentLoader:
 
             doc = Document(text=content, metadata=base_metadata, doc_id=doc_id)
             doc.metadata["_docling_chunks"] = chunk_texts
+            if report.get("view"):
+                # The parsed document for the side-by-side view (doc_view); like every
+                # underscore key it never reaches chunk metadata.
+                doc.metadata["_view"] = report["view"]
             if report.get("warning"):
                 # Underscore keys never reach chunk metadata; the indexer hands it to the file record.
                 doc.metadata["_parse_warning"] = report["warning"]
@@ -261,6 +253,10 @@ class DocumentLoader:
             get_hf_tokenizer(self._embedding_model_name), budget,
             table_max_tokens=table_budget,
         )
+        from src.domain.rag.doc_view import view_from_markdown_table
+        view = view_from_markdown_table(table)
+        if view is not None:
+            doc.metadata["_view"] = view
         logger.info(f"CSV {file_name}: {len(doc.metadata['_docling_chunks'])} table chunk(s)")
         return doc
 

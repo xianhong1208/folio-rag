@@ -53,6 +53,10 @@ read through OpenAI-compatible APIs).
 - **Contextual retrieval.** An LLM writes a short context line for each chunk at index time;
   re-indexing an edited file only redoes the chunks that changed. Files indexed by an older
   chunking pipeline or another embedding model are marked for re-indexing.
+- **See where each chunk came from.** The console shows a file's chunks next to the document Folio
+  read, with each chunk's passage highlighted and tables drawn as tables
+  ([chunk view](docs/console.md#the-chunk-view)). A chunk's text and context can be edited there;
+  search uses the edit at once ([editing a chunk](docs/console.md#editing-a-chunk)).
 - **Per-person folders.** You only see the folders of your MCP Gate account, over MCP, REST and the
   console alike.
 - **Tool approvals and access rules from MCP Gate** (opt-in, MCP Gate 1.6): only tools an admin

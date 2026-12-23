@@ -96,7 +96,7 @@ def _admin_routes():
 
 def test_route_inventory_is_complete():
     # If this changes, extend the matrix below (and the report table) for the new route.
-    assert len(_admin_routes()) == 39
+    assert len(_admin_routes()) == 42
 
 
 @pytest.mark.parametrize("method, path", _admin_routes())
@@ -113,6 +113,7 @@ def test_anonymous_is_rejected_everywhere(console_auth, method, path):
 PER_FOLDER = [
     ("GET", "/api/admin/folders/{f}/files", None, "db.admin_stats.files_with_index_status"),
     ("GET", "/api/admin/folders/{f}/files/" + FID + "/chunks", None, "db.admin_stats.chunks_for_file"),
+    ("GET", "/api/admin/folders/{f}/files/" + FID + "/view", None, "src.domain.rag.doc_view.viewer_payload"),
     ("GET", "/api/admin/eval/report?folder_id={f}", None, None),
     ("GET", "/api/admin/eval/history?folder_id={f}", None, None),
     ("POST", "/api/admin/eval/run", {"folder_id": "{f}"}, "src.api.router.admin_overview._load_eval_mod"),
@@ -135,6 +136,9 @@ PER_FOLDER = [
     ("POST", "/api/admin/manage/folders/{f}/query/stream", {"query": "hello"}, "src.api.router.rag_query.query_rag"),
     ("POST", "/api/admin/manage/folders/{f}/jobs/j1/cancel", None, "src.api.router.rag_indexing.cancel_index_job"),
     ("POST", "/api/admin/manage/folders/{f}/export", None, "src.backup.folder.export_folder"),
+    ("PATCH", "/api/admin/manage/folders/{f}/files/" + FID + "/chunks/n1", {"text": "x"},
+     "src.adapter.rag.get_rag_adapter"),
+    ("GET", "/api/admin/manage/folders/{f}/edited-chunks", None, "src.domain.rag.chunk_edit.edited_counts"),
 ]
 
 
@@ -332,6 +336,25 @@ def test_cookie_write_from_other_origin_is_403(as_a):
     with patch("src.api.router.folder_api.delete_folder", new=AsyncMock()) as ep:
         r = as_a.delete("/api/admin/manage/folders/1")
     assert r.status_code == 403 and not ep.await_count
+
+
+@pytest.mark.parametrize("drop, origin", [("X-RAG-Console", None), (None, "http://localhost:4568")])
+def test_cookie_chunk_edit_needs_csrf_and_same_origin(as_a, drop, origin):
+    if drop:
+        as_a.headers.pop(drop)
+    if origin:
+        as_a.headers["Origin"] = origin
+    with patch("src.adapter.rag.get_rag_adapter") as get:
+        r = as_a.patch("/api/admin/manage/folders/1/files/" + FID + "/chunks/n1", json={"text": "x"})
+    assert r.status_code == 403 and not get.called
+
+
+def test_chunk_edit_records_the_session_person(as_a):
+    with patch("src.adapter.rag.get_rag_adapter") as get:
+        get.return_value.edit_chunk = AsyncMock(return_value={})
+        r = as_a.patch("/api/admin/manage/folders/1/files/" + FID + "/chunks/n1", json={"text": "x"})
+    assert r.status_code == 200
+    assert get.return_value.edit_chunk.await_args.kwargs["editor"] == "owner-a"
 
 
 def test_bearer_script_needs_no_csrf_and_is_scoped(console_auth, tokens):

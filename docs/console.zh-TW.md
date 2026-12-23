@@ -26,8 +26,8 @@
 | 頁面 | 功能 |
 |------|------|
 | **Overview** | 活的檢索管線、語料讀數、索引健康、模型服務狀態。 |
-| **Library** | 把你所有資料夾的每一份文件放在同一張表,在伺服器端分頁(可依名稱、上傳日期或大小排序)。**篩選欄**可以縮小範圍:標籤與各自的文件數(點一下切換;*any* 或 *all*)、資料夾、檔案類型、上傳日期區間、檔名包含的文字,以及 metadata 條件(key、運算子 —— `=`、*one of*、`≥`、`≤`、*is set*、*is not set* —— 與值)。生效中的篩選會以 chip 顯示在表格上方(點一下即移除),整個檢視都存在網址裡,可以加書籤或分享。在 **search inside documents** 輸入文字,就改成依內容為同一批篩選後的文件排名(最相關段落、命中數與分數,前 50 份);清除後回到列表。**勾選**多列(可跨頁)即可一次加上或移除標籤、設定或清除某個 metadata key,有進度與逐份文件的錯誤清單。**點一列**打開文件面板:資料夾(可連過去)、類型、大小、索引狀態、日期、可編輯的標籤、metadata 與說明、下載,以及只在這份文件裡搜尋。手機上篩選欄從 *Filters* 按鈕打開。見[下方](#library)。 |
-| **Folders** | 建立資料夾(歸你所有);點進去可上傳檔案(可加標籤)、為檔案設定標籤與 metadata(列上的標籤按鈕)、看逐檔索引狀態、檢視 chunk(AI 脈絡說明與文件原文分開顯示)、重新索引、刪除。**Export** 把資料夾下載成一個封存檔,**Import** 把封存檔匯入成你的新資料夾([說明](backup.zh-TW.md#在-console-裡))。以舊版切塊流程、或以不同於目前設定的 embedding 模型索引的檔案,會標示 **Re-index recommended**;資料夾列表會逐一統計(**N stale**),並可一鍵重建。 |
+| **Library** | 把你所有資料夾的每一份文件放在同一張表,在伺服器端分頁(可依名稱、上傳日期或大小排序)。**篩選欄**可以縮小範圍:標籤與各自的文件數(點一下切換;*any* 或 *all*)、資料夾、檔案類型、上傳日期區間、檔名包含的文字,以及 metadata 條件(key、運算子 —— `=`、*one of*、`≥`、`≤`、*is set*、*is not set* —— 與值)。生效中的篩選會以 chip 顯示在表格上方(點一下即移除),整個檢視都存在網址裡,可以加書籤或分享。在 **search inside documents** 輸入文字,就改成依內容為同一批篩選後的文件排名(最相關段落、命中數與分數,前 50 份);清除後回到列表。**勾選**多列(可跨頁)即可一次加上或移除標籤、設定或清除某個 metadata key,有進度與逐份文件的錯誤清單。**點一列**打開文件面板:資料夾(可連過去)、類型、大小、索引狀態、日期、可編輯的標籤、metadata 與說明、下載,只在這份文件裡搜尋,以及 **Chunks**([chunk 檢視](#chunk-檢視))。手機上篩選欄從 *Filters* 按鈕打開。見[下方](#library)。 |
+| **Folders** | 建立資料夾(歸你所有);點進去可上傳檔案(可加標籤)、為檔案設定標籤與 metadata(列上的標籤按鈕)、看逐檔索引狀態、把 chunk 和原文件並排檢視([chunk 檢視](#chunk-檢視);AI 脈絡說明與文件原文分開顯示)、重新索引、刪除。**Export** 把資料夾下載成一個封存檔,**Import** 把封存檔匯入成你的新資料夾([說明](backup.zh-TW.md#在-console-裡))。以舊版切塊流程、或以不同於目前設定的 embedding 模型索引的檔案,會標示 **Re-index recommended**;資料夾列表會逐一統計(**N stale**),並可一鍵重建。 |
 | **Search Playground** | 對資料夾即時查詢,顯示**逐訊號檢索軌跡** —— Vector · BM25 · Hybrid · Rerank 各自名次並列 —— 並可加 RAG 答案。**Filters** 打開與 Library 相同的標籤、metadata 與(選 All folders 時)資料夾篩選,套用在這頁的每一次搜尋。選 **All folders** 可一次搜尋所有資料夾(每筆結果標示所屬資料夾;沒被搜尋的資料夾會列出原因);切換 **Passages / Documents** 可改看依排名的文件與各自最相關的段落。RAG 答案與檢索軌跡只適用於單一資料夾的段落模式。 |
 | **Index Jobs** | 索引任務即時串流與進度;可取消執行中的任務。 |
 | **Query Analytics** | 查詢量、延遲、零結果率、熱門查詢與知識缺口。 |
@@ -50,6 +50,33 @@
 - **批次編輯**只對會改變的文件各送一個 `PATCH`(已有該標籤或值的文件不動),一次兩個;失敗的會逐份列出,
   其餘照常寫入。完成後標籤數量與 metadata key 會重新載入。
 - **Search inside this document** 會以 `filters.file_ids` 限定這一份文件,執行該資料夾的搜尋。
+
+## Chunk 檢視
+
+在 **Folders** 按檔案的眼睛圖示(或在 Library 文件面板按 **Chunks**),就會把這個檔案的 chunk 和來源文件並排顯示。
+
+- **左邊是 Folio 讀到的文件**:所有 chunk 切出來的原文,含標題、頁碼標記(PDF、xlsx 工作表)與表格。表格依儲存的結構畫出:列、欄、合併儲存格與表頭列。
+- **右邊是 chunk**,依順序排列,各自標出頁碼、標題路徑與 AI 脈絡說明。
+- **點一個 chunk**,左邊會捲到它對應的段落並標示出來(表格則標示它包含的列)。**在左邊點一下或選取文字**,上方會列出包含這段的 chunk。
+- **跨多個 chunk 的表格**:每個 chunk 顯示表頭列和自己那幾列,並標示 *Table · part 2 of 7*。每一列資料只會出現在其中一個部分。
+- **很大的文件**每次載入約 20 萬字元;用 *Earlier part* / *Later part* 前後切換,點選 chunk 時會自動載入它所在的那一段。
+- **手機上**文件和 chunk 分成兩個分頁;選了 chunk 就會切到它的段落。
+
+索引時會一併存下解析後的文件與每個 chunk 的位置。找不到精確段落的 chunk 會標示 *page only*,不會給一個猜的位置。**Folio 1.7 之前索引的檔案**沒有存下文件:檢視畫面會說明這一點,列出頁面(格式有頁碼時)與每頁的 chunk,並提供 **Re-index this file**,重新索引後就有精確段落。這些檔案的搜尋與 chunk 列表不受影響。
+
+### 編輯 chunk
+
+按 chunk 上的鉛筆圖示就能編輯它的 **context**(搜尋時跟 chunk 一起讀的那句說明;由模型產生的就是 *AI context*)和 **text**。按 **Save** 會把兩者寫回 chunk 自己那一列,並在同一個交易裡更新它的向量與關鍵字索引,所以搜尋立刻找得到新文字,也不會再命中舊文字。資料夾的搜尋快取會一併清掉。
+
+- 向量的算法和索引時一樣:context、檔名與標題路徑,再加上文字,並使用這個檔案索引時的 embedding 模型。如果現在設定的是別的模型,編輯會被拒絕(`embedding_model_changed`),請先重新索引這個檔案。context 加上文字超出模型的輸入長度時,會像索引時一樣把 context 截短,畫面上也會註明。
+- 編輯過的 chunk 會標示 **edited**(誰、什麼時候)。左邊仍標出它原本的段落:文件本身沒有改,所以左邊顯示的是這個 chunk 當初的來源。
+- auto-merging 可能改回傳的較大區塊,會用它底下的 chunk 重新組成,所以也會是新文字。
+- 表格 chunk 也能編輯:改的是它的文字,左邊畫出的表格不會變。
+- 文字不能是空的。編輯不保留歷史版本,再存一次就會取代上一次的內容。
+
+**重新索引會蓋掉編輯。** 重新索引會從文件重建檔案的 chunk,編輯過的 chunk 會變回文件原文與模型產生的 context。主控台在每一種重新索引之前(檔案列的重新索引按鈕、*Reindex selected*、*Reindex Folder*、重建過期檔案)都會先算出會被蓋掉的編輯數量,並請你確認;確認過的重新索引不會在檔案上留下紀錄。沒有人確認過的重新索引(上傳了內容不同的檔案、換了切塊流程或模型、沒帶 `edits_confirmed` 的 REST 或 MCP 呼叫)蓋掉了編輯時,檔案的警告會寫明(*Re-indexing replaced N edited chunk(s); their edits are gone*),檔案也會顯示 **Partial**。*Reindex Folder* 會先清掉資料夾的索引,因此蓋掉的編輯不會被計數,也不會留下紀錄。
+
+API:`PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}`,內容為 `{"text": "…", "context": "…"}`(`node_id` 來自 `/view` 端點);`GET /api/admin/manage/folders/{id}/edited-chunks` 回傳每個檔案編輯過的 chunk 數。要表明這次重新索引可以蓋掉編輯、不留紀錄,在 `POST /api/admin/manage/folders/{id}/files/{file_id}/retry` 與 `POST /api/admin/manage/folders/{id}/retry` 的內容加上 `"edits_confirmed": true`,或在 `POST /api/rag/file/{file_id}/index` 帶 `force=true` 時加上 `edits_confirmed=true`。預設為 `false`。
 
 ## 升級後重新索引
 

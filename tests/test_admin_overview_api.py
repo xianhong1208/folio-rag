@@ -117,6 +117,44 @@ class TestChunkViewer:
         assert client.get("/api/admin/folders/7/files/x/chunks?limit=0").status_code == 422
         assert client.get("/api/admin/folders/7/files/x/chunks?limit=9999").status_code == 422
 
+    def test_side_by_side_view_maps_chunks_to_passages(self, client, tmp_path):
+        from src.domain.rag import doc_view
+        stored = tmp_path / "fid-1"
+        stored.write_bytes(b"x")
+        b = doc_view.ViewBuilder()
+        b.add("Warranty", "heading", level=1)
+        b.add("The warranty is 36 months.", page=2)
+        view = b.build()
+        view["chunks"] = {"n1": [10, 36]}
+        doc_view.write_view(stored, view)
+        found = {"file_name": "a.docx", "file_path": str(stored),
+                 "chunks": [{"index": 0, "node_id": "n1", "text": "The warranty is 36 months.", "page": 2}]}
+        with patch(f"{_STATS}.leaf_chunks", return_value=found) as m:
+            r = client.get("/api/admin/folders/7/files/fid-1/view?start=0&limit=50")
+        assert r.status_code == 200
+        m.assert_called_once_with(7, "fid-1", 50)
+        data = r.json()["data"]
+        assert (data["mode"], data["file_name"], data["total"]) == ("passages", "a.docx", 1)
+        assert data["window"]["blocks"][1]["text"] == "The warranty is 36 months."
+        chunk = data["chunks"][0]
+        assert chunk["span"] == [10, 36] and chunk["segments"] == [{"kind": "text", "text": "The warranty is 36 months."}]
+
+    def test_side_by_side_view_of_a_file_indexed_before_views_is_pages_only(self, client, tmp_path):
+        found = {"file_name": "old.pdf", "file_path": str(tmp_path / "old"),
+                 "chunks": [{"index": 0, "node_id": "n1", "text": "t", "page": 4}]}
+        with patch(f"{_STATS}.leaf_chunks", return_value=found):
+            data = client.get("/api/admin/folders/7/files/old/view").json()["data"]
+        assert data["mode"] == "pages" and data["window"] is None
+        assert data["chunks"][0]["page"] == 4 and data["chunks"][0]["span"] is None
+
+    def test_side_by_side_view_of_a_file_not_in_the_folder_is_404(self, client):
+        with patch(f"{_STATS}.leaf_chunks", return_value=None):
+            assert client.get("/api/admin/folders/7/files/nope/view").status_code == 404
+
+    def test_side_by_side_view_params_validated(self, client):
+        assert client.get("/api/admin/folders/7/files/x/view?start=-1").status_code == 422
+        assert client.get("/api/admin/folders/7/files/x/view?limit=9999").status_code == 422
+
 
 class TestActiveStages:
     def test_active_stages_endpoint(self, client):

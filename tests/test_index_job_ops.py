@@ -262,6 +262,26 @@ class TestForce:
         await _wait_status(manager, j2["job_id"], {"succeeded"})
         assert ad.kwargs == [{}, {"force": True}]  # plain uploads don't send force
 
+    async def test_edits_confirmed_is_forwarded_and_survives_the_queue(self, manager):
+        # A console re-index the person confirmed must reach the adapter as such, also
+        # when it waited behind another job; an unconfirmed one must not claim it.
+        ad = GateAdapter()
+        j1 = await manager.start_indexing_files(ad, file_ids=["f1"], folder_id=7, token="t",
+                                                chunk_size=None, chunk_overlap=None, force=True,
+                                                edits_confirmed=True)
+        j2 = await manager.start_indexing_files(ad, file_ids=["f2"], folder_id=7, token="t",
+                                                chunk_size=None, chunk_overlap=None, force=True,
+                                                edits_confirmed=True)
+        j3 = await manager.start_indexing_files(ad, file_ids=["f3"], folder_id=7, token="t",
+                                                chunk_size=None, chunk_overlap=None, force=True)
+        for j in (j1, j2, j3):
+            await _wait_status(manager, j["job_id"], {"running"})
+            ad.release.set()
+            await _wait_status(manager, j["job_id"], {"succeeded"})
+        assert ad.kwargs == [{"force": True, "edits_confirmed": True},
+                             {"force": True, "edits_confirmed": True},
+                             {"force": True}]
+
 
 # ---- maintenance jobs (Rebuild FTS) ------------------------------------------------
 

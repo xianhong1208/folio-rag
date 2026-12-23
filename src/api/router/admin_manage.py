@@ -275,6 +275,53 @@ async def admin_job_status(folder_id: int, job_id: str, ident: ConsoleIdentity =
     return {"data": st, "message": "ok"}
 
 
+class ChunkEditRequest(BaseModel):
+    """New text and context sentence of one chunk; an empty context removes it."""
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    context: str = ""
+
+
+@router.patch("/api/admin/manage/folders/{folder_id}/files/{file_id}/chunks/{node_id}")
+async def admin_edit_chunk(folder_id: int, file_id: UUID, node_id: str,
+                           body: ChunkEditRequest = Body(..., examples=[{"text": "…", "context": "…"}]),
+                           ident: ConsoleIdentity = _Session):
+    """Edit one chunk's text and context sentence in place (#86).
+
+    The chunk is re-embedded (with the model the file was indexed with; 409
+    ``embedding_model_changed`` when another one is configured) and its keyword entry
+    rebuilt, so search finds the new text at once. The chunk is marked edited (who,
+    when); re-indexing the file replaces it with the document's text again.
+    Errors: 404 ``chunk_not_found``, 409 ``file_not_indexed`` /
+    ``embedding_model_changed`` / ``embedding_dimension_mismatch``, 422 ``empty_text``.
+    """
+    folder, _ = _owner(folder_id, ident)
+    from src.adapter.rag import get_rag_adapter
+    from src.domain.rag.chunk_edit import ChunkEditError
+    try:
+        chunk = await get_rag_adapter().edit_chunk(
+            folder=folder, file_id=str(file_id), node_id=node_id, text=body.text,
+            context=body.context, editor=ident.sub)
+    except ChunkEditError as e:
+        raise HTTPException(e.status, {"error": e.code, "error_description": e.message})
+    return {"data": chunk, "message": "Chunk saved"}
+
+
+@router.get("/api/admin/manage/folders/{folder_id}/edited-chunks")
+async def admin_edited_chunks(folder_id: int, ident: ConsoleIdentity = _Session):
+    """How many chunks of each file were edited in the console — what a re-index would
+    replace. ``{"files": {file_id: n}, "total": n}``."""
+    folder, _ = _owner(folder_id, ident)
+    from starlette.concurrency import run_in_threadpool
+    from db.db import get_engine
+    from src.domain.rag.chunk_edit import edited_counts
+    from src.domain.rag.vector_store_manager import VectorStoreManager
+    table = VectorStoreManager.physical_table_name(folder_id, folder.vector_table_uuid)
+    files = await run_in_threadpool(edited_counts, get_engine(), table)
+    return {"data": {"files": files, "total": sum(files.values())}, "message": "ok"}
+
+
 def _files_in_folder(folder_id: int, file_ids) -> list:
     """Resolve file ids that must all live in ``folder_id`` — 404 on the first that doesn't.
 
@@ -291,17 +338,31 @@ def _files_in_folder(folder_id: int, file_ids) -> list:
     return out
 
 
-async def _start_retry(folder_id: int, token: str, file_ids: list) -> dict:
-    """Queue a forced re-index of ``file_ids`` as ONE background job under the folder lock."""
+def _edits_confirmed(body: Optional[dict]) -> bool:
+    """``edits_confirmed: true`` = the person agreed to lose the files' edited chunks."""
+    value = (body or {}).get("edits_confirmed", False)
+    if not isinstance(value, bool):
+        raise HTTPException(422, "edits_confirmed must be true or false")
+    return value
+
+
+async def _start_retry(folder_id: int, token: str, file_ids: list, edits_confirmed: bool) -> dict:
+    """Queue a forced re-index of ``file_ids`` as ONE background job under the folder lock.
+
+    ``edits_confirmed`` comes from the console's confirm dialog: the re-index then
+    leaves no "edited chunks replaced" note on the files.
+    """
     from src.adapter.rag import get_rag_adapter
     from src.domain.rag.index_job_manager import IndexingJobManager
     return await IndexingJobManager.get_instance().start_indexing_files(
         get_rag_adapter(), file_ids=file_ids, folder_id=folder_id, token=token,
-        chunk_size=None, chunk_overlap=None, force=True)
+        chunk_size=None, chunk_overlap=None, force=True, edits_confirmed=edits_confirmed)
 
 
 @router.post("/api/admin/manage/folders/{folder_id}/files/{file_id}/retry", status_code=202)
-async def admin_retry_file(folder_id: int, file_id: UUID, ident: ConsoleIdentity = _Session):
+async def admin_retry_file(folder_id: int, file_id: UUID,
+                           body: Optional[dict] = Body(default=None, examples=[{"edits_confirmed": True}]),
+                           ident: ConsoleIdentity = _Session):
     """Retry (re-index) a single file as a background job.
 
     force bypasses the content_hash short-circuit, so this also rebuilds an indexed file.
@@ -310,8 +371,9 @@ async def admin_retry_file(folder_id: int, file_id: UUID, ident: ConsoleIdentity
     Now it queues behind any running job on the folder and returns the job (202).
     """
     _, token = _owner(folder_id, ident)
+    confirmed = _edits_confirmed(body)
     ids = _files_in_folder(folder_id, [file_id])
-    job = await _start_retry(folder_id, token, ids)
+    job = await _start_retry(folder_id, token, ids, confirmed)
     return {"data": job, "message": "Reindex queued" if job.get("queued") else "Reindex started"}
 
 
@@ -327,8 +389,9 @@ async def admin_retry_files(folder_id: int, body: dict = Body(..., examples=[{"f
         parsed = list(dict.fromkeys(UUID(str(x)) for x in raw))
     except (ValueError, TypeError):
         raise HTTPException(422, "file_ids must be UUIDs")
+    confirmed = _edits_confirmed(body)
     ids = _files_in_folder(folder_id, parsed)
-    job = await _start_retry(folder_id, token, ids)
+    job = await _start_retry(folder_id, token, ids, confirmed)
     return {"data": job, "message": f"Reindex of {len(ids)} file(s) "
                                     + ("queued" if job.get("queued") else "started")}
 

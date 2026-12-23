@@ -6,13 +6,14 @@ import { fmtNum, fmtBytes, fmtTime, shortModel } from '../lib/format'
 import { pillClass, statusLabel, needsRetry, canRetry, canCancel, isJobActive } from '../lib/jobs'
 import { ftsNotice } from '../lib/fts'
 import EmptyState from '../components/ui/EmptyState'
-import ChunkText, { ContentBadge } from '../components/ui/ChunkText'
+import ChunkViewer from '../components/ChunkViewer'
 import { isPartial, needsReindex, reindexNote, countNeedsReindex, folderStaleCount, staleFileIds, batches } from '../lib/fileStatus'
 import { useModal } from '../contexts/ModalContext'
 import { useToast } from '../contexts/ToastContext'
 import ImportFolderDialog from '../components/ImportFolderDialog'
 import { exportProblem, importSummary, importWarnings, needsIndexAfterImport } from '../lib/folderArchive'
 import { parseTags, formatTags, parseMetadata, formatMetadata } from '../lib/docLabels'
+import { askToDropEdits, editedTotal } from '../lib/chunkEdit'
 
 function statusPill(s) {
   return <span className={'pill ' + pillClass(s)}>{statusLabel(s)}</span>
@@ -28,7 +29,7 @@ export default function FoldersPage() {
   const [files, setFiles] = useState(null)
   const [fq, setFq] = useState('')
   const [sel, setSel] = useState(new Set())
-  const [chunks, setChunks] = useState(null) // { name, items } | null
+  const [chunks, setChunks] = useState(null) // the file whose chunks are open (ChunkViewer) | null
   const [edit, setEdit] = useState(null) // { file, tags, meta, err, saving } | null
   const fileInput = useRef(null)
   // The folder whose files are currently shown — used to drop a stale files
@@ -92,13 +93,6 @@ export default function FoldersPage() {
   }, [])
   useEffect(() => { setFts(null); if (cur) loadFts(cur.id) }, [cur, loadFts])
 
-  // Esc closes the chunk viewer, matching the app's other modals.
-  useEffect(() => {
-    if (!chunks) return
-    const onKey = (e) => { if (e.key === 'Escape') setChunks(null) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [chunks])
 
   // The open folder is in the URL (/folders?folder=<id>), so the Library's document
   // panel can link to it and the browser's Back returns to the list.
@@ -121,13 +115,27 @@ export default function FoldersPage() {
   // One background job for the whole selection (it queues behind a running job). Re-indexing
   // is incremental: unchanged chunks keep their prefix and embedding.
   const selectStale = () => setSel(new Set((files || []).filter(needsReindex).map((f) => f.id)))
+  // A re-index rebuilds chunks from the document, replacing chunks edited by hand: say how
+  // many and ask first. ids == null: the whole folder. Returns null when the person cancels,
+  // else whether they confirmed losing edits (sent as edits_confirmed, so the re-index
+  // leaves no "edited chunks replaced" note on the files).
+  const okToDropEdits = async (folderId, ids) => {
+    const r = await get(`/api/admin/manage/folders/${folderId}/edited-chunks`)
+    return askToDropEdits(editedTotal(r.data, ids), confirm)
+  }
   const bulkReindex = async () => {
     const ids = [...sel]
-    try { const r = await post(`/api/admin/manage/folders/${cur.id}/retry`, { file_ids: ids }); toast(r.message || `Reindexing ${ids.length} file(s)`, 'ok'); setSel(new Set()); kickPoll() }
+    try {
+      const confirmed = await okToDropEdits(cur.id, ids)
+      if (confirmed === null) return
+      const r = await post(`/api/admin/manage/folders/${cur.id}/retry`, { file_ids: ids, edits_confirmed: confirmed }); toast(r.message || `Reindexing ${ids.length} file(s)`, 'ok'); setSel(new Set()); kickPoll() }
     catch (e) { toast('Reindex failed: ' + e.message, 'bad') }
   }
   const retryFile = async (f) => {
-    try { const r = await post(`/api/admin/manage/folders/${cur.id}/files/${f.id}/retry`, {}); toast(r.message || 'Reindex started', 'ok'); kickPoll() }
+    try {
+      const confirmed = await okToDropEdits(cur.id, [f.id])
+      if (confirmed === null) return
+      const r = await post(`/api/admin/manage/folders/${cur.id}/files/${f.id}/retry`, { edits_confirmed: confirmed }); toast(r.message || 'Reindex started', 'ok'); kickPoll() }
     catch (e) { toast('Retry failed: ' + e.message, 'bad') }
   }
   const cancelFile = async (f) => {
@@ -146,11 +154,7 @@ export default function FoldersPage() {
     try { await Promise.all(ids.map((id) => api('DELETE', `/api/admin/manage/folders/${cur.id}/files/${id}`))); toast(`${ids.length} file(s) deleted`, 'ok'); setSel(new Set()); loadFiles(cur.id) }
     catch (e) { toast('Delete failed: ' + e.message, 'bad') }
   }
-  const viewChunks = async (f) => {
-    setChunks({ name: f.name, items: null })
-    try { const r = await get(`/api/admin/folders/${cur.id}/files/${f.id}/chunks?limit=500`); setChunks({ name: f.name, items: r.data.chunks || [] }) }
-    catch (e) { setChunks({ name: f.name, items: [], err: e.message }) }
-  }
+  const viewChunks = (f) => setChunks(f)
 
   const createFolder = async () => {
     const r = await form({
@@ -174,13 +178,18 @@ export default function FoldersPage() {
       const r = await get(`/api/admin/folders/${f.id}/files`)
       const ids = staleFileIds(r.data.files)
       if (!ids.length) { toast('No files need re-indexing', 'ok'); return }
-      for (const b of batches(ids)) await post(`/api/admin/manage/folders/${f.id}/retry`, { file_ids: b })
+      const confirmed = await okToDropEdits(f.id, ids)
+      if (confirmed === null) return
+      for (const b of batches(ids)) await post(`/api/admin/manage/folders/${f.id}/retry`, { file_ids: b, edits_confirmed: confirmed })
       toast(`Re-indexing ${ids.length} stale file(s) in "${f.name}"`, 'ok')
     } catch (e) { toast('Reindex failed: ' + e.message, 'bad') }
     finally { setStaleBusy(null); loadFolders() }
   }
   const reindexFolder = async (fid, skip) => {
-    try { const r = await post(`/api/admin/manage/folders/${fid}/index`, { skip_existing: skip }); toast(r.message || 'Indexing started', 'ok'); kickPoll() }
+    try {
+      // The whole-folder rebuild clears the index first, so it leaves no note either way.
+      if (!skip && (await okToDropEdits(fid, null)) === null) return
+      const r = await post(`/api/admin/manage/folders/${fid}/index`, { skip_existing: skip }); toast(r.message || 'Indexing started', 'ok'); kickPoll() }
     catch (e) { toast('Reindex failed: ' + e.message, 'bad') }
   }
   // Rebuild FTS runs as a background job; poll it for "files done / total".
@@ -432,31 +441,8 @@ export default function FoldersPage() {
         )}
 
         {chunks && (
-          <div className="modal-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setChunks(null) }}>
-            <div className="modal wide" role="dialog">
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>Chunks · {chunks.name}
-                <button className="act-btn" style={{ marginLeft: 'auto' }} onClick={() => setChunks(null)}><X size={14} /></button>
-              </h3>
-              <div className="m-body">
-                {chunks.items == null ? <div className="sec">loading…</div>
-                  : chunks.err ? <EmptyState t="Failed to load" d={chunks.err} />
-                    : chunks.items.length === 0 ? <EmptyState t="No chunks" d="This file has no indexed chunks" />
-                      : chunks.items.map((c, i) => (
-                        <div className="chunk-row" key={i}>
-                          <div className="c-head">
-                            <span className="c-idx">#{i + 1}</span>
-                            {c.node_role && <span className="c-meta">{c.node_role}</span>}
-                            {c.headings?.length ? <span className="c-meta">{c.headings.join(' › ')}</span> : null}
-                            <ContentBadge type={c.content_type} />
-                          </div>
-                          {c.context && <div className="c-context" title="Generated by the LLM at index time to help retrieval — not part of the document">AI context · {c.context}</div>}
-                          <ChunkText text={c.text} contentType={c.content_type} className="c-text" />
-                        </div>
-                      ))}
-              </div>
-              <div className="m-foot"><button className="btn-ghost" onClick={() => setChunks(null)}>Close</button></div>
-            </div>
-          </div>
+          <ChunkViewer folderId={cur.id} fileId={chunks.id} fileName={chunks.name} onClose={() => setChunks(null)}
+            onReindex={() => { retryFile(chunks); setChunks(null) }} />
         )}
       </div>
     )

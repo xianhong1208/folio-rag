@@ -16,6 +16,8 @@ other owners' folders or queries. The settings audit log and system resources
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from src.api.router.admin_scope import aggregate_owner, owned_folder, owned_folder_ids
@@ -299,6 +301,37 @@ async def list_file_chunks(folder_id: int, file_id: str,
     from db import admin_stats
     owned_folder(folder_id, ident)
     return {"data": admin_stats.chunks_for_file(folder_id, file_id, limit), "message": "ok"}
+
+
+@router.get("/api/admin/folders/{folder_id}/files/{file_id}/view")
+async def file_side_by_side(folder_id: int, file_id: str,
+                            start: int = Query(0, ge=0),
+                            limit: int = Query(2000, ge=1, le=2000),
+                            ident: ConsoleIdentity = Depends(require_console_session)):
+    """A file's parsed document (a window of it, from character ``start``) and its leaf
+    chunks with the span each one came from, for the side-by-side view.
+
+    ``mode`` is ``passages`` when the file was indexed with its parsed document kept,
+    ``pages`` for a file indexed before that (its chunks map to pages only)."""
+    from db import admin_stats
+    from src.domain.rag import doc_view
+    from src.storage.file_storage import FileStorage
+    owned_folder(folder_id, ident)
+
+    def _load():
+        found = admin_stats.leaf_chunks(folder_id, file_id, limit)
+        if found is None:
+            return None
+        view = doc_view.read_view(FileStorage.resolve_path(found["file_path"]))
+        data = doc_view.viewer_payload(view, found["chunks"], start=start)
+        data["file_name"] = found["file_name"]
+        data["total"] = len(found["chunks"])
+        return data
+
+    data = await asyncio.to_thread(_load)
+    if data is None:
+        raise HTTPException(404, f"File {file_id} not found in folder {folder_id}")
+    return {"data": data, "message": "ok"}
 
 
 @router.get("/api/admin/audit", dependencies=[Depends(require_console_admin)])

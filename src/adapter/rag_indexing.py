@@ -250,6 +250,23 @@ class RAGIndexingService:
     def __init__(self, ctx: "RAGContext"):
         self._ctx = ctx
 
+    @staticmethod
+    def _store_view(file_path: str, view: Optional[Dict[str, Any]], file_id) -> None:
+        """Write the file's parsed-document view next to it, or remove the old one when
+        this index produced none (it would describe another version of the document).
+        A failed write is logged: the console then maps the chunks to pages only."""
+        from src.domain.rag import doc_view
+        from src.storage.file_storage import FileStorage
+        stored = FileStorage.resolve_path(file_path)
+        try:
+            if view is None:
+                doc_view.remove_view(stored)
+            elif not doc_view.write_view(stored, view):
+                logger.info(f"[DOC_VIEW] file {file_id} is gone; its view was not written")
+        except OSError as e:
+            logger.warning(f"[DOC_VIEW] file {file_id}: view not stored (chunks map to pages "
+                           f"only): {e}")
+
     def _file_still_exists(self, file_id) -> bool:
         """Check whether file_id is still in the Files table (mid-job existence gate).
 
@@ -310,6 +327,7 @@ class RAGIndexingService:
         force: bool = False,
         _timings_out: Optional[Dict[str, float]] = None,
         _progress_cb=None,
+        edits_confirmed: bool = False,
     ) -> IndexDocumentResponse:
         """Index a document into the vector store.
 
@@ -318,6 +336,8 @@ class RAGIndexingService:
         (used to rebuild a single file after a config change); the stale-chunk purge
         before writing guarantees no old vectors remain. _timings_out and _progress_cb
         are internal hooks for per-file audit and background-job progress reporting.
+        edits_confirmed=True means the person already agreed to lose the file's edited
+        chunks (the console asked first), so no note about them is left on the file.
 
         Raises FileIndexingError on failure.
         """
@@ -332,6 +352,7 @@ class RAGIndexingService:
                     chunk_overlap=chunk_overlap,
                     folder_id_override=folder_id_override,
                     force=force,  # was dropped here: single-file Retry could never force
+                    edits_confirmed=edits_confirmed,
                     _timings_out=_timings_out,
                     _progress_cb=None,
                 )
@@ -355,6 +376,7 @@ class RAGIndexingService:
                         force=force,
                         _timings_out=_timings_out,
                         _progress_cb=timer,
+                        edits_confirmed=edits_confirmed,
                     )
             finally:
                 # Finalize timing on success, failure, and timeout alike.
@@ -373,6 +395,7 @@ class RAGIndexingService:
         force: bool = False,
         _timings_out: Optional[Dict[str, float]] = None,
         _progress_cb=None,
+        edits_confirmed: bool = False,
     ) -> IndexDocumentResponse:
         """Index core; the caller (index_document) must hold the semaphore to enter."""
         file_id = file_record.id
@@ -559,6 +582,15 @@ class RAGIndexingService:
             num_leaves = index_stats.get("leaves", 0)
             num_parents = index_stats.get("parents", 0)
             index_warning = index_stats.get("warning")
+            # The re-index replaced chunks a person had edited (chunk_edit): say so on the
+            # file, unless the person confirmed that loss first (the console asks before its
+            # re-indexes and passes edits_confirmed). Uploads, pipeline changes and REST or
+            # MCP callers that did not confirm get this note.
+            edited = index_stats.get("edited_replaced") or 0
+            if edited and not edits_confirmed:
+                lost = (f"Re-indexing replaced {edited} edited chunk(s); "
+                        "their edits are gone")
+                index_warning = f"{index_warning}; {lost}" if index_warning else lost
 
             log_op(
                 logger, "INDEX_DONE",
@@ -593,6 +625,11 @@ class RAGIndexingService:
                     msg=f"file {file_id} was deleted during indexing — aborting (gate 3)",
                 )
                 raise RAGFileNotFoundError(file_id=str(file_id))
+
+            # The parsed document with each chunk's span, next to the stored file, for
+            # the console's side-by-side view.
+            await asyncio.to_thread(
+                self._store_view, file_record.file_path, index_stats.pop("view", None), file_id)
 
             # Record index metadata: chunk_size is the leaf size, num_chunks the leaf count
             # (the unit actually retrieved).
@@ -892,6 +929,7 @@ class RAGIndexingService:
         chunk_overlap: Optional[int] = None,
         progress_tracker: Optional["IndexProgressTracker"] = None,
         force: bool = False,
+        edits_confirmed: bool = False,
     ) -> IndexFolderResponse:
         """Index a specified subset of file_ids (for auto-index after upload).
 
@@ -963,6 +1001,7 @@ class RAGIndexingService:
                             chunk_overlap=chunk_overlap,
                             folder_id_override=folder_id,
                             force=force,
+                            edits_confirmed=edits_confirmed,
                             _timings_out=stage_timings,
                             _progress_cb=(
                                 progress_tracker.on_chunk_progress
