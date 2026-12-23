@@ -3,16 +3,18 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Layers, Sparkles, List, ArrowDownUp, Mic, SlidersHorizontal, ScanText } from 'lucide-react'
 import { get, post, api } from '../services/api'
 import { fmtNum } from '../lib/format'
-import { META, FIELDS, PRESETS, normalizeValue, keyIndicator, runsLabel, probeText } from '../lib/settings-config'
+import { META, FIELDS, PRESETS, normalizeValue, keyIndicator, probeText } from '../lib/settings-config'
 import { useModal } from '../contexts/ModalContext'
 import { useToast } from '../contexts/ToastContext'
 import { useSession } from '../contexts/SessionContext'
 import PageCap from '../components/PageCap'
-import { TABS, OVERRIDE_SECTIONS, tabFromParam, fieldsOn, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from '../lib/settings-changes'
+import { TABS, tabFromParam, fieldsOn, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from '../lib/settings-changes'
 import { pipelineStages, missingModel, sectionAnchor, fieldAnchor } from '../lib/settings-pipeline'
 import PipelineStrip from '../components/settings/PipelineStrip'
 import EffectDemo from '../components/settings/EffectDemo'
 import InfoTip from '../components/settings/InfoTip'
+import ModelCard from '../components/settings/ModelCard'
+import { MODEL_CARDS, cardStatus, cardModel, cardWhere, keyShort, cardOfAnchor } from '../lib/model-cards'
 import { useReducedMotion } from '../components/settings/motion'
 
 const ICON = { layers: Layers, spark: Sparkles, list: List, sort: ArrowDownUp, mic: Mic, sliders: SlidersHorizontal, scan: ScanText }
@@ -66,43 +68,6 @@ function Field({ path, f, value, entry, onChange, disabled, pending, get, reduce
   )
 }
 
-function RolesPanel({ view, readOnly, probes, onProbe }) {
-  if (!view || !view.roles || !view.roles.length) return null
-  const usage = view.usage || {}
-  return (
-    <section className="set-block" id="model-roles">
-      <div className="sec">Model roles <span className="r">profile {view.profile} · keys are never shown, only whether one is set</span></div>
-      <div className="role-grid">
-        {view.roles.map((r) => {
-          const runs = runsLabel(r)
-          const key = r.runs === 'endpoint' ? keyIndicator({ is_set: r.key_set, env: r.key_env }) : null
-          const pr = probeText(probes[r.role])
-          return (
-            <div className="role" key={r.role}>
-              <div className="role-head">
-                <span className="name">{r.label}</span>
-                <span className={'pill ' + runs.cls}>{runs.text}</span>
-              </div>
-              <div className="val" title={r.summary || r.base_url || ''}>{r.runs === 'off' ? (r.role === 'vision' ? 'PDFs: text layer · images refused' : '—') : `${r.provider || '—'} · ${r.model || '—'}`}</div>
-              {r.runs === 'endpoint' && <div className="sub" title={r.base_url || ''}>{r.base_url || 'provider default endpoint'}</div>}
-              {r.inherits && r.runs !== 'off' && <div className="sub">inherits the LLM section</div>}
-              <div className="role-foot">
-                {key && <span className={'pill ' + key.cls}>{key.text}</span>}
-                <div className="grow" />
-                {!readOnly && r.runs !== 'off' && <button className="btn-ghost sm" onClick={() => onProbe(r.role)}>Test</button>}
-              </div>
-              {pr.text && <div className={'probe-result ' + pr.cls}>{pr.text}</div>}
-            </div>
-          )
-        })}
-      </div>
-      {(usage.vision_pages || usage.prefix_tokens) ? (
-        <div className="set-foot"><span className="probe-result">Today (UTC): {fmtNum(usage.vision_pages || 0)} vision-model page(s) · {fmtNum(usage.prefix_tokens || 0)} estimated prefix token(s) against daily caps</span></div>
-      ) : null}
-    </section>
-  )
-}
-
 export default function SettingsPage() {
   const { confirm } = useModal()
   const toast = useToast()
@@ -110,7 +75,7 @@ export default function SettingsPage() {
   const readOnly = !isAdmin
   const [state, setState] = useState(null) // path -> {value, overridden, is_set, env}
   const [view, setView] = useState(null) // {profile, roles, usage}
-  const [roleProbe, setRoleProbe] = useState({}) // role -> probe result
+  const [openCards, setOpenCards] = useState(() => new Set()) // Models tab: cards opened to edit
   const [dirty, setDirty] = useState({}) // path -> pending value, across every tab
   const [applying, setApplying] = useState(false)
   const [review, setReview] = useState(false)
@@ -133,6 +98,12 @@ export default function SettingsPage() {
     setView({ profile: r.data.profile, roles: r.data.roles || [], usage: r.data.usage || {} })
   }, [])
   useEffect(() => { loadSettings().catch(() => {}) }, [loadSettings])
+
+  // A link to a model (#sec-rag-rerank on the Models tab) opens its card.
+  useEffect(() => {
+    const sec = tabKey === 'models' ? cardOfAnchor(decodeURIComponent(loc.hash.slice(1))) : null
+    if (sec) setOpenCards((o) => (o.has(sec) ? o : new Set([...o, sec])))
+  }, [loc.hash, loc.key, tabKey])
 
   // /settings/<tab>#<anchor> (a pipeline stage, a "needs a model" link) scrolls to that section
   // or field once it is on the page, and marks it briefly.
@@ -195,17 +166,12 @@ export default function SettingsPage() {
     toast(`"${PRESETS[key].label}" staged — review and apply below`, 'ok')
   }
 
-  // Per-role probe: one minimal real request with the *saved* settings (the key stays on the server).
+  // One minimal real request with the *saved* settings (the key stays on the server).
   const runProbe = async (role) => {
-    setRoleProbe((p) => ({ ...p, [role]: { status: 'unset', detail: 'Testing…' } }))
     try {
-      const r = await post('/api/admin/probe/' + role, {})
-      setRoleProbe((p) => ({ ...p, [role]: r.data }))
-      return r.data
+      return (await post('/api/admin/probe/' + role, {})).data
     } catch (e) {
-      const res = { status: 'down', detail: e.message }
-      setRoleProbe((p) => ({ ...p, [role]: res }))
-      return res
+      return { status: 'down', detail: e.message }
     }
   }
 
@@ -221,28 +187,41 @@ export default function SettingsPage() {
     const paths = fieldsOn(tabKey, sec).filter((p) => p in state)
     if (!paths.length) return null
     const Icon = ICON[meta.icon] || SlidersHorizontal
-    const pr = probe[sec]
-    const onModels = tabKey === 'models'
     return (
-      <section key={sec} id={sectionAnchor(sec)} className={'set-block' + (meta.warn && onModels ? ' warnband' : '')}>
-        <div className="sec"><Icon size={12} className="sec-ico" />{(onModels && meta.modelTitle) || meta.title} <span className="r">{meta.desc}<InfoTip text={meta.more} label={'About ' + meta.title} /></span></div>
-        {meta.warn && onModels && <div className="warnnote"><span>⚠</span><span>{meta.warn}</span></div>}
+      <section key={sec} id={sectionAnchor(sec)} className="set-block">
+        <div className="sec"><Icon size={12} className="sec-ico" />{meta.title} <span className="r">{meta.desc}<InfoTip text={meta.more} label={'About ' + meta.title} /></span></div>
         <div className="fields">
           {paths.map((p) => (
             <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} get={valOf} reduced={reduced} />
           ))}
         </div>
-        {meta.probe && onModels && !readOnly && (
-          <div className="set-foot">
-            <button className="btn-ghost sm" onClick={() => testConn(sec)}>Test connection</button>
-            {pr && <span className={'probe-result ' + pr.cls}>{pr.text}</span>}
-          </div>
-        )}
       </section>
     )
   }
 
-  const overridesPending = changes.some((c) => OVERRIDE_SECTIONS.includes(c.section))
+  // The Models tab: one card per model; its fields open inside it.
+  const modelCard = (c) => {
+    const meta = META[c.sec]
+    const paths = fieldsOn('models', c.sec).filter((p) => p in state)
+    if (!paths.length) return null
+    const status = cardStatus(c.sec, valOf)
+    const inherits = c.sec === 'rag.contextual_llm' && status !== 'ready'
+    const keyEntry = state[c.key]
+    const keyInfo = inherits && !keyEntry?.is_set ? { cls: 'mute', text: 'LLM key' } : keyShort(keyEntry)
+    const toggle = () => setOpenCards((o) => { const n = new Set(o); if (n.has(c.sec)) n.delete(c.sec); else n.add(c.sec); return n })
+    return (
+      <ModelCard key={c.sec} id={sectionAnchor(c.sec)} title={c.title} desc={meta.desc} more={meta.more} warn={meta.warn}
+        status={status} model={cardModel(c.sec, valOf)} where={cardWhere(c.sec, valOf)} keyInfo={keyInfo}
+        pending={changes.some((ch) => ch.section === c.sec && ch.tab === 'models')} open={openCards.has(c.sec)} onToggle={toggle}
+        onTest={meta.probe ? () => testConn(c.sec) : null} probe={probe[c.sec]} readOnly={readOnly}>
+        {paths.map((p) => (
+          <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} get={valOf} reduced={reduced} />
+        ))}
+      </ModelCard>
+    )
+  }
+  const usage = view?.usage || {}
+
   const stages = tabKey === 'models' ? null : pipelineStages(valOf, pendingPaths)
 
   return (
@@ -269,7 +248,6 @@ export default function SettingsPage() {
         </p>
       )}
       {stages && <PipelineStrip stages={stages} reduced={reduced} onGo={(href) => navigate(href)} />}
-      {tabKey === 'models' && <RolesPanel view={view} readOnly={readOnly} probes={roleProbe} onProbe={runProbe} />}
       {tabKey === 'retrieval' && (
         <div className="preset-bar">
           <span className="preset-label">start from</span>
@@ -281,12 +259,15 @@ export default function SettingsPage() {
 
       {state == null ? <div className="sec">loading…</div> : (
         <>
-          {tab.sections.map((sec) => (OVERRIDE_SECTIONS.includes(sec) ? (
-            <details key={sec} className="overrides" open={overridesPending || undefined}>
-              <summary><span className="sec">Contextual-prefix override <span className="r">optional · a small, fast model is enough · empty fields inherit the LLM above</span></span></summary>
-              {block(sec)}
-            </details>
-          ) : block(sec)))}
+          {tabKey === 'models' ? (
+            <>
+              <div className="mc-grid">{MODEL_CARDS.map(modelCard)}</div>
+              <div className="mc-note">
+                {view?.profile && <span>profile {view.profile} · </span>}keys are never shown, only whether one is set and where it comes from
+                {(usage.vision_pages || usage.prefix_tokens) ? <span> · today (UTC): {fmtNum(usage.vision_pages || 0)} vision-model page(s), {fmtNum(usage.prefix_tokens || 0)} estimated prefix token(s) against daily caps</span> : null}
+              </div>
+            </>
+          ) : tab.sections.map(block)}
         </>
       )}
 

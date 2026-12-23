@@ -45,9 +45,6 @@ export function fieldsOn(tabKey, sec) {
   return Object.keys(FIELDS).filter((p) => sectionOf(p) === sec && tabOfField(p) === tabKey)
 }
 
-// The contextual-prefix override is optional; the Models tab folds it away under the main LLM.
-export const OVERRIDE_SECTIONS = ['rag.contextual_llm']
-
 // The old console linked /settings/<section> (e.g. /settings/embedding); keep those links working.
 // Each lands on the tab that holds the section's switches (the reranker's on/off is on Retrieval);
 // a section without switches lands on Models. answer-llm / eval-llm were removed in 1.5 (answers

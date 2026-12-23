@@ -97,3 +97,34 @@ describe('(i) tooltip', () => {
     expect(renderToStaticMarkup(<InfoTip label="x" text={undefined} />)).toBe('')
   })
 })
+
+import ModelCard from './ModelCard'
+
+describe('model card', () => {
+  const props = { id: 'sec-rag-rerank', title: 'Reranker', status: 'ready', model: { text: 'mixedbread-ai/mxbai-rerank-base-v2', inherited: false }, where: 'score · http://rr', keyInfo: { cls: 'ok', text: '$RERANK_API_KEY' }, onToggle: () => {}, onTest: () => {} }
+  const body = <span className="the-fields">fields</span>
+  it('SET-CARD-101 closed: summary only, Edit ▾, no fields', () => {
+    const html = renderToStaticMarkup(<ModelCard {...props}>{body}</ModelCard>)
+    expect(html).toContain('mixedbread-ai/mxbai-rerank-base-v2')
+    expect(html).toContain('$RERANK_API_KEY')
+    expect(html).toMatch(/aria-expanded="false"[^>]*>Edit ▾/)
+    expect(html).not.toContain('the-fields')
+  })
+  it('SET-CARD-102 open: the fields and the warning sit inside the card', () => {
+    const html = renderToStaticMarkup(<ModelCard {...props} open warn="Re-index needed">{body}</ModelCard>)
+    expect(html).toMatch(/aria-expanded="true"[^>]*>Edit ▴/)
+    expect(html).toContain('the-fields')
+    expect(html).toContain('Re-index needed')
+  })
+  it('SET-CARD-103 a card with pending changes is marked and stays open', () => {
+    const html = renderToStaticMarkup(<ModelCard {...props} open={false} pending>{body}</ModelCard>)
+    expect(html).toContain('the-fields')
+    expect(html).toMatch(/class="mcard open pending"/)
+    expect(html).toMatch(/<button type="button" class="btn-ghost sm" aria-expanded="true"[^>]*disabled=""/)
+  })
+  it('SET-CARD-104 read-only: no Test button', () => {
+    const html = renderToStaticMarkup(<ModelCard {...props} readOnly>{body}</ModelCard>)
+    expect(html).not.toMatch(/>Test</)
+    expect(html).toMatch(/>Details ▾/)
+  })
+})

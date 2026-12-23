@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { META, PRESETS, FIELDS } from './settings-config'
-import { TABS, OVERRIDE_SECTIONS, tabFromParam, tabOfSection, tabOfField, fieldsOn, isModelField, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from './settings-changes'
+import { TABS, tabFromParam, tabOfSection, tabOfField, fieldsOn, isModelField, diffChanges, changesPerTab, stagePreset, needsReindex, showValue } from './settings-changes'
 
 const state = {
   'rag.retrieval.default_top_k': { value: 10 },
@@ -56,11 +56,6 @@ describe('tabs', () => {
     expect(tabFromParam('answer-llm')).toBe('models')
     expect(tabFromParam('eval-llm')).toBe('models')
     expect(tabFromParam('contextual-llm')).toBe('models')
-  })
-  it('the Models tab folds one optional contextual override under the LLM', () => {
-    const models = TABS.find((t) => t.key === 'models')
-    expect(models.sections.slice(0, 3)).toEqual(['rag.embedding', 'rag.llm', 'rag.contextual_llm'])
-    expect(OVERRIDE_SECTIONS).toEqual(['rag.contextual_llm'])
   })
   it('maps sections to tabs', () => {
     expect(tabOfSection('rag.rerank')).toBe('retrieval')

@@ -127,15 +127,6 @@ export function keyIndicator(entry) {
   return { cls: 'warn', text: 'Set · literal value' }
 }
 
-// Where a role runs, for the roles overview. Without a vision model PDFs still work: they are
-// read from their text layer, so that role says so instead of "Off".
-export function runsLabel(role) {
-  if (role && role.role === 'vision' && role.runs === 'off') return { cls: 'mute', text: 'Text layer only' }
-  if (!role || role.runs === 'off') return { cls: 'mute', text: 'Off' }
-  if (role.runs === 'in-process') return { cls: 'run', text: 'In-process' }
-  return { cls: 'ok', text: 'Endpoint' }
-}
-
 // How PDFs and images are read, for the Overview (GET /api/admin/overview → models.parsing).
 export function parsingLabel(parsing) {
   if (!parsing || !parsing.model) return { text: 'Text layer only', state: 'unset', title: 'PDFs are read from their text layer; image uploads are refused (no rag.parsing.vision)' }

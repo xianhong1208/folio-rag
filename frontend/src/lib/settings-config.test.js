@@ -30,7 +30,7 @@ describe('settings model integrity', () => {
   })
 })
 
-import { normalizeValue, keyIndicator, runsLabel, probeText, parsingLabel } from './settings-config'
+import { normalizeValue, keyIndicator, probeText, parsingLabel } from './settings-config'
 
 describe('per-role settings', () => {
   it('every probing section names a backend role', () => {
@@ -80,13 +80,7 @@ describe('keyIndicator', () => {
   })
 })
 
-describe('runsLabel / probeText', () => {
-  it('labels where a role runs', () => {
-    expect(runsLabel({ runs: 'off' }).text).toBe('Off')
-    expect(runsLabel({ runs: 'in-process' }).text).toBe('In-process')
-    expect(runsLabel({ runs: 'endpoint' }).text).toBe('Endpoint')
-    expect(runsLabel(null).text).toBe('Off')
-  })
+describe('probeText', () => {
   it('renders probe results', () => {
     expect(probeText(null)).toEqual({ cls: '', text: '' })
     expect(probeText({ status: 'ok', detail: '1024-dim vector', latency_ms: 42 })).toEqual({ cls: 'ok', text: '✓ 1024-dim vector · 42 ms' })
@@ -103,9 +97,5 @@ describe('parsing mode in effect', () => {
     expect(parsingLabel({ pdf: 'vision', images: 'vision', model: 'qwen3-vl-8b', summary: 's' }))
       .toEqual({ text: 'qwen3-vl-8b · PDFs + images', state: 'ready', title: 's' })
     expect(parsingLabel({ pdf: 'text', images: 'vision', model: 'qwen3-vl-8b' }).text).toBe('qwen3-vl-8b · images (PDFs: text layer)')
-  })
-  it('the vision role without a model reads as text layer only, not off', () => {
-    expect(runsLabel({ role: 'vision', runs: 'off' })).toEqual({ cls: 'mute', text: 'Text layer only' })
-    expect(runsLabel({ role: 'rerank', runs: 'off' }).text).toBe('Off')
   })
 })
