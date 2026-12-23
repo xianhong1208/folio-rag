@@ -32,6 +32,9 @@ logger = get_api_logger()
 
 TSV_COLUMN = "text_search_tsv"
 
+# A chunk a person edited in the console carries ``edited_at`` in its metadata (chunk_edit).
+EDITED_SQL = "(metadata_->>'edited_at') IS NOT NULL"
+
 
 def detach_generated_tsv(conn, table: str) -> bool:
     """Turn llama-index's GENERATED ``text_search_tsv`` into a plain column we write.
@@ -131,8 +134,13 @@ def replace_file_chunks(
     engine: Any = None,
     table: Optional[str] = None,
     segmenter_name: Optional[str] = None,
+    report: Optional[Dict[str, Any]] = None,
 ) -> int:
     """Atomically replace every row of ``file_id`` with ``nodes``. Returns rows written.
+
+    ``report`` (optional) receives ``edited_replaced``: how many of the removed rows
+    were chunks a person had edited in the console (chunk_edit), so the caller can say
+    that their edits are gone.
 
     ``segment`` (segmented mode, ``text_search_config == 'simple'``) is the configured
     segmenter's ``segment_batch`` (``text_segmenter.get_segmenter()``: CKIP, jieba or
@@ -170,10 +178,14 @@ def replace_file_chunks(
             conn.commit()
             logger.info(f"[CHUNK_STORE] {table}.{TSV_COLUMN} is now written by the indexer")
     with engine.begin() as conn:  # one transaction: old rows out, new rows in
-        removed = conn.execute(
-            text(f"DELETE FROM \"{table}\" WHERE metadata_->>'file_id' = :fid"),
+        gone = conn.execute(
+            text(f"DELETE FROM \"{table}\" WHERE metadata_->>'file_id' = :fid "
+                 f"RETURNING {EDITED_SQL}"),
             {"fid": str(file_id)},
-        ).rowcount or 0
+        ).fetchall()
+        removed = len(gone)
+        if report is not None:
+            report["edited_replaced"] = sum(1 for (edited,) in gone if edited)
         if rows:
             conn.execute(insert_sql, rows)
         if segment is not None and segmenter_name:

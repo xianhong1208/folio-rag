@@ -287,6 +287,9 @@ def leaf_chunks(folder_id: int, file_id: str, limit: int = 500) -> Optional[Dict
             "content_type": meta.get("content_type"),
             # LLM-written situating sentence: retrieval aid, not document text (shown apart)
             "context": meta.get("context_prefix"),
+            # Set when a person edited the chunk in the console (chunk_edit).
+            "edited_at": meta.get("edited_at"),
+            "edited_by": meta.get("edited_by"),
         })
     return out
 

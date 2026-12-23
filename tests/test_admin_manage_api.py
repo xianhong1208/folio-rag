@@ -296,6 +296,39 @@ class TestAnswerAndRetry:
         assert kw["file_ids"] == ["9e68c18e-3209-4111-8111-000000000001"]
         assert mgr.start_indexing_files.await_args.args == ("ADAPTER",)
 
+    @pytest.mark.parametrize("path, body, confirmed", [
+        ("files/9e68c18e-3209-4111-8111-000000000001/retry", None, False),
+        ("files/9e68c18e-3209-4111-8111-000000000001/retry", {"edits_confirmed": True}, True),
+        ("retry", {"file_ids": ["9e68c18e-3209-4111-8111-000000000001"]}, False),
+        ("retry", {"file_ids": ["9e68c18e-3209-4111-8111-000000000001"], "edits_confirmed": True}, True),
+    ])
+    def test_retry_passes_the_edits_confirmation(self, client, path, body, confirmed):
+        # The console sends edits_confirmed after its "lose N edited chunks?" dialog; the
+        # job then leaves no note on the files. Omitted = not confirmed.
+        mgr = MagicMock()
+        mgr.start_indexing_files = AsyncMock(return_value={"job_id": "j1", "status": "running"})
+        with patch(_DB, return_value=_folder()), \
+             patch("db.filedb.FileDB.get", return_value=[self._frow()]), \
+             patch("src.adapter.rag.get_rag_adapter", return_value="ADAPTER"), \
+             patch(_MGR, return_value=mgr):
+            r = client.post(f"/api/admin/manage/folders/7/{path}", json=body)
+        assert r.status_code == 202, r.text
+        assert mgr.start_indexing_files.await_args.kwargs["edits_confirmed"] is confirmed
+
+    @pytest.mark.parametrize("path, body", [
+        ("files/9e68c18e-3209-4111-8111-000000000001/retry", {"edits_confirmed": "yes"}),
+        ("retry", {"file_ids": ["9e68c18e-3209-4111-8111-000000000001"], "edits_confirmed": 1}),
+    ])
+    def test_retry_refuses_a_non_boolean_confirmation(self, client, path, body):
+        mgr = MagicMock()
+        mgr.start_indexing_files = AsyncMock()
+        with patch(_DB, return_value=_folder()), \
+             patch("db.filedb.FileDB.get", return_value=[self._frow()]), \
+             patch(_MGR, return_value=mgr):
+            r = client.post(f"/api/admin/manage/folders/7/{path}", json=body)
+        assert r.status_code == 422
+        mgr.start_indexing_files.assert_not_awaited()
+
     def test_retry_rejects_file_from_another_folder(self, client):
         # Folder 7 is owned by the session, but the file lives in folder 8 (someone else's).
         mgr = MagicMock()

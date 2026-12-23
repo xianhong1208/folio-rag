@@ -78,6 +78,41 @@ have no stored document: the view says so, lists their pages (when the format ha
 chunks on each, and offers **Re-index this file**, which gives exact passages. Search and the chunk
 list work the same for those files either way.
 
+### Editing a chunk
+
+The pencil on a chunk opens it for editing: its **context** (the line search reads with the chunk;
+for a generated one, the *AI context*) and its **text**. **Save** writes both into the chunk's own row
+and, in the same transaction, its new embedding and keyword entry, so search finds the new text at
+once and no longer matches the old one. Cached search results of the folder are dropped.
+
+- The chunk is embedded the way indexing embeds it: context, file name and heading path, then the
+  text, with the embedding model the file was indexed with. If another model is configured now, the
+  edit is refused (`embedding_model_changed`): re-index the file first. A context that does not fit
+  the model's input window with the text is shortened, as indexing does, and the view says so.
+- An edited chunk is marked **edited** (who and when). It keeps its passage on the left: the
+  document is not changed, so the left side still shows what the chunk was made from.
+- The larger block that auto-merging may return instead of the chunk is rebuilt from its chunks, so
+  it holds the new text too.
+- A table chunk can be edited like any other; its text changes, the table drawn on the left does not.
+- An empty text is refused. Edits are not versioned: saving again replaces the previous edit.
+
+**Re-indexing replaces edits.** A re-index rebuilds a file's chunks from its document, so an edited
+chunk gets the document's text and a generated context back. Before every re-index it starts
+(a file's re-index button, *Reindex selected*, *Reindex Folder*, the stale-files re-index), the
+console counts the edited chunks it would replace and asks first; once you confirm, the re-index
+leaves no note on the file. A re-index nobody confirmed (a changed upload, a pipeline or model
+change, a REST or MCP call without `edits_confirmed`) that replaced edited chunks says so in the
+file's warning (*Re-indexing replaced N edited chunk(s); their edits are gone*), so the file shows
+**Partial**. *Reindex Folder* clears the folder's index first, so its lost edits are not counted and
+it leaves no note either way.
+
+API: `PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}` with
+`{"text": "…", "context": "…"}` (the `node_id` comes from the `/view` endpoint);
+`GET /api/admin/manage/folders/{id}/edited-chunks` returns the edited chunks per file. To say a
+re-index may replace edits without the note, send `"edits_confirmed": true` in the body of
+`POST /api/admin/manage/folders/{id}/files/{file_id}/retry` and `POST /api/admin/manage/folders/{id}/retry`,
+or `edits_confirmed=true` with `force=true` on `POST /api/rag/file/{file_id}/index`. It defaults to `false`.
+
 ## Re-indexing after an upgrade
 
 Chunking changes are versioned per file. A file indexed by an older pipeline keeps working exactly as before, but shows **Re-index recommended** in the folder view (and `reindex_recommended: true` in `GET /api/rag/file/{id}/index/status`). Use the row's re-index button, or the header link that selects all such files, then *Reindex selected*. Per-file re-indexing is incremental from then on; *Reindex Folder* drops the folder's table and rebuilds everything.
