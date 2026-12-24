@@ -44,6 +44,8 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
   (CKIP、jieba 或 bigram)。
 - **Cross-encoder 重排**(`mxbai-rerank-base-v2`、`bge-reranker-v2-m3`),MCP 搜尋也會說明「找不到相關
   內容」。
+- **搜尋結果太弱時改寫查詢**(選用)。最佳結果分數偏低時,由 LLM 把問題翻譯或改寫後再搜一次;
+  問得清楚的問題不會呼叫 LLM([查詢改寫](docs/how-it-works.zh-TW.md#query-rewriting))。
 - **Contextual retrieval。** 索引時由 LLM 為每個 chunk 寫一句脈絡說明;重新索引改過的檔案時,只重做有變動的
   chunk。以舊版切塊流程或其他 embedding 模型索引的檔案,會標示需要重新索引。
 - **看得到每個 chunk 從哪裡來。** Console 把檔案的 chunk 和 Folio 讀到的文件並排顯示,標出每個 chunk

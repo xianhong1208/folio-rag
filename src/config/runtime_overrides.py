@@ -105,6 +105,10 @@ EDITABLE: Dict[str, str] = {
     "rag.retrieval.expand_context_neighbors": "live",
     "rag.retrieval.auto_merging.enabled": "live",
     "rag.retrieval.auto_merging.merge_threshold": "live",
+    "rag.retrieval.query_rewrite.enabled": "live",
+    "rag.retrieval.query_rewrite.technique": "live",
+    "rag.retrieval.query_rewrite.threshold": "live",
+    "rag.retrieval.query_rewrite.timeout": "live",
 }
 
 # Value constraints for the editable paths, checked on every write through the settings
@@ -135,6 +139,8 @@ _RANGES: Dict[str, Tuple[float, float]] = {
     "rag.retrieval.default_hybrid_alpha": (0.0, 1.0),
     "rag.retrieval.expand_context_neighbors": (0, 10),
     "rag.retrieval.auto_merging.merge_threshold": (0.0, 1.0),
+    "rag.retrieval.query_rewrite.threshold": (0.0, 1.0),
+    "rag.retrieval.query_rewrite.timeout": (0.1, 120),
     # Per-role HTTP behaviour and cost guards (bounds match the config models).
     "rag.embedding.timeout": (0.1, 3600),
     "rag.embedding.max_retries": (0, 10),
@@ -180,6 +186,11 @@ def _segmenters():
     return SEGMENTERS
 
 
+def _rewrite_techniques():
+    from src.config.model import QUERY_REWRITE_TECHNIQUES
+    return QUERY_REWRITE_TECHNIQUES
+
+
 def _allowed_values(path: str):
     if path == "rag.embedding.provider":
         from src.domain.rag.embedding.factory import EmbeddingProviderFactory
@@ -196,6 +207,7 @@ def _allowed_values(path: str):
         "rag.retrieval.rerank_pool": ("per_list", "fused"),
         "rag.retrieval.segmenter": _segmenters(),
         "rag.contextual_retrieval.reasoning_effort": ("low", "medium", "high"),
+        "rag.retrieval.query_rewrite.technique": _rewrite_techniques(),
     }.get(path)
 
 

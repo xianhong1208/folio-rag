@@ -65,6 +65,10 @@ def _make_tool_func(folder_name: str, query_function: Callable):
         filters: Annotated[Optional[Dict[str, Any]], Field(
             description="mode=search: search only documents matching this filter "
                         "(same object as folio_find's filters)")] = None,
+        rewrite: Annotated[Optional[bool], Field(
+            description="mode=search: when the first search is weak, let the server rewrite "
+                        "the question and search again (default: server setting; false if "
+                        "you rephrase queries yourself)")] = None,
         similarity_cutoff: Optional[float] = None,
     ) -> list:
         extra = {}
@@ -73,6 +77,8 @@ def _make_tool_func(folder_name: str, query_function: Callable):
             extra["file_ids"] = file_ids
         if filters is not None:
             extra["filters"] = filters
+        if rewrite is not None:
+            extra["rewrite"] = rewrite
         return await query_function(
             folder_name=folder_name,
             mode=mode,
@@ -190,6 +196,9 @@ def build_folder_tool(folder_name: str, tool_name: str, query_function: Callable
         "  file_id values folio_find or mode=list returned; ids of other folders are ignored)",
         "- `filters` (object): mode=search, only documents matching this filter (tags,",
         "  metadata, file type, upload dates; the same object as folio_find's `filters`)",
+        "- `rewrite` (bool): mode=search, when the first search is weak the server rewrites",
+        "  the question and searches again; default: server setting. Pass false if you",
+        "  rephrase queries yourself.",
         "",
         "To find documents across ALL folders first (by topic, tags or metadata), use",
         "folio_find, then search inside the ones it returns here with file_ids.",

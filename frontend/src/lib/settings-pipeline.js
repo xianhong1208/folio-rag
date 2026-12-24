@@ -42,6 +42,10 @@ export function missingModel(path, get) {
   if ((path === 'rag.rerank.enabled') && rerankPath(get) === 'need') return to('rag.rerank', 'Reranker model')
   if ((path === 'rag.parsing.pdf') && pdfPath(get) === 'need') return to('rag.parsing', 'Vision model')
   if ((path === 'rag.asr.enabled') && audioPath(get) === 'need') return to('rag.asr', 'Speech-to-text model')
+  if (path === 'rag.retrieval.query_rewrite.enabled' && get(path)) {
+    if (rerankPath(get) !== 'on') return to('rag.rerank', 'Reranker model')
+    if (blank(get('rag.llm.model'))) return to('rag.llm', 'LLM')
+  }
   return null
 }
 
@@ -58,7 +62,7 @@ const STAGE_DEFS = [
   { key: 'embed', label: 'Embed', tab: 'models', anchor: sectionAnchor('rag.embedding'),
     fields: [] },
   { key: 'search', label: 'Search', tab: 'retrieval', anchor: sectionAnchor('rag.retrieval'),
-    fields: ['rag.retrieval.hybrid_fusion'] },
+    fields: ['rag.retrieval.hybrid_fusion', 'rag.retrieval.query_rewrite.enabled'] },
   { key: 'rerank', label: 'Rerank', tab: 'retrieval', anchor: sectionAnchor('rag.rerank'),
     fields: ['rag.rerank.enabled', 'rag.rerank.model'] },
   { key: 'answer', label: 'Answer', tab: 'models', anchor: sectionAnchor('rag.llm'),
@@ -93,7 +97,10 @@ export function pipelineStages(get, pendingPaths = new Set()) {
       return get('rag.contextual_retrieval.enabled') ? { ...s, state: 'on', note: 'LLM prefix' } : { ...s, state: 'off', note: 'skipped' }
     }
     if (d.key === 'embed') return { ...s, state: 'on', note: 'vectors' }
-    if (d.key === 'search') return { ...s, state: 'on', note: 'hybrid · ' + (get('rag.retrieval.hybrid_fusion') || 'rrf') }
+    if (d.key === 'search') {
+      const note = 'hybrid · ' + (get('rag.retrieval.hybrid_fusion') || 'rrf') + (get('rag.retrieval.query_rewrite.enabled') ? ' · rewrite' : '')
+      return { ...s, state: 'on', note }
+    }
     if (d.key === 'rerank') {
       const r = rerankPath(get)
       return { ...s, state: r, note: r === 'on' ? 'cross-encoder' : r === 'off' ? 'skipped' : 'needs a model' }
@@ -186,4 +193,22 @@ export function fusionEffect(mode) {
     order = Object.keys(score).sort((a, b) => score[b] - score[a])
   }
   return { mode: mode === 'concat' ? 'concat' : 'rrf', order: order.map((id) => ({ id, src: src(id) })) }
+}
+
+// Sample: a clear question and a vague one, with the best rerank score of their first search.
+export const REWRITE_SAMPLE = [
+  { id: 'clear', q: 'SEV-3 response target?', score: 0.99 },
+  { id: 'vague', q: 'how fast is a sev3 looked at', score: 0.62 },
+]
+
+// Query rewriting (#17): a search is rewritten only when its best rerank score is below the
+// threshold (src/domain/rag/query_rewrite.py is_weak); off = every question is searched once.
+export function rewriteEffect(enabled, technique, threshold) {
+  const t = num(threshold, 0.95)
+  return {
+    enabled: !!enabled,
+    technique: technique || 'translate',
+    threshold: t,
+    samples: REWRITE_SAMPLE.map((s) => ({ ...s, fires: !!enabled && s.score < t })),
+  }
 }

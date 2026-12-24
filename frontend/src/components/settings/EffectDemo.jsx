@@ -1,4 +1,4 @@
-import { topKEffect, cutoffEffect, rerankEffect, mergeEffect, neighborEffect, fusionEffect, pdfPath, FUSION_DENSE, FUSION_SPARSE } from '../../lib/settings-pipeline'
+import { topKEffect, cutoffEffect, rerankEffect, mergeEffect, neighborEffect, fusionEffect, rewriteEffect, pdfPath, FUSION_DENSE, FUSION_SPARSE } from '../../lib/settings-pipeline'
 
 // Small diagrams of what a setting does to sample data, following the value on the page (pending
 // edits included). The drawing is decorative (aria-hidden); the caption says the same in words.
@@ -145,6 +145,29 @@ function Pdf({ get }) {
   }
 }
 
+function Rewrite({ get }) {
+  const e = rewriteEffect(get('rag.retrieval.query_rewrite.enabled'), get('rag.retrieval.query_rewrite.technique'), get('rag.retrieval.query_rewrite.threshold'))
+  const fired = e.samples.filter((s) => s.fires)
+  return {
+    key: (e.enabled ? 'on' : 'off') + e.threshold + e.technique,
+    caption: !e.enabled ? 'Off: every question is searched once, as asked'
+      : fired.length === 0 ? `Neither sample scores below ${pct(e.threshold)}: no rewrite, no LLM call`
+        : fired.length === e.samples.length ? `Both samples score below ${pct(e.threshold)}: both are rewritten (${e.technique})`
+          : `Best match ${fired[0].score.toFixed(2)} < ${pct(e.threshold)}: the vague question is rewritten (${e.technique}); the clear one is not`,
+    body: (
+      <div className={'fx-rw' + (e.enabled ? ' on' : '')}>
+        {e.samples.map((s, i) => (
+          <span key={s.id} className={'fx-rwrow' + (s.fires ? ' fires' : '')} style={{ '--i': i }}>
+            <span className="fx-rwq">{s.q}</span>
+            <span className="fx-rwbar"><span className="fx-rwfill" style={{ width: s.score * 100 + '%' }} /><span className="fx-rwcut" style={{ left: e.threshold * 100 + '%' }} /></span>
+            <span className="fx-rwout">{s.fires ? <><b>LLM</b> → search again</> : 'done'}</span>
+          </span>
+        ))}
+      </div>
+    ),
+  }
+}
+
 const DEMOS = {
   'rag.retrieval.default_top_k': TopK,
   'rag.retrieval.default_similarity_cutoff': Cutoff,
@@ -154,6 +177,7 @@ const DEMOS = {
   'rag.retrieval.hybrid_fusion': Fusion,
   'rag.contextual_retrieval.enabled': Contextual,
   'rag.parsing.pdf': Pdf,
+  'rag.retrieval.query_rewrite.threshold': Rewrite,
 }
 
 export const DEMO_PATHS = Object.keys(DEMOS)

@@ -140,6 +140,11 @@ class SearchSettings:
     # cache_fingerprint (it hashes every field), so a filtered search never shares a
     # cache entry with an unfiltered one or with another filter's.
     file_ids: Optional[Tuple[str, ...]] = None
+    # Query rewriting when the first search is weak (#17, query_rewrite.py): the
+    # technique, or "off". Part of cache_fingerprint like every field.
+    rewrite: str = "off"
+    rewrite_threshold: float = 0.95
+    rewrite_timeout: float = 10.0
 
     def __post_init__(self):
         if self.file_ids is not None and not isinstance(self.file_ids, tuple):
@@ -184,6 +189,11 @@ class SearchSettings:
                 rerank_sparse_candidates=int(_get("rerank_sparse_candidates",
                                                   base.rerank_sparse_candidates)),
             )
+            qr = getattr(retrieval_cfg, "query_rewrite", None)
+            if qr is not None:
+                base = replace(
+                    base, rewrite=str(qr.technique) if getattr(qr, "enabled", False) else "off",
+                    rewrite_threshold=float(qr.threshold), rewrite_timeout=float(qr.timeout))
         return base.with_overrides(**overrides)
 
 
@@ -249,6 +259,9 @@ class SearchOutcome:
     # The folder's vector table does not exist yet: nothing was ever indexed into it
     # (or its index was cleared). The search found nothing rather than failing.
     not_indexed: bool = False
+    # Query rewriting (#17): None when off for this search; otherwise what was decided
+    # (see query_rewrite.maybe_rewrite).
+    rewrite: Optional[Dict[str, Any]] = None
 
     @property
     def score_type(self) -> str:
@@ -809,6 +822,19 @@ class HybridSearcher:
     async def search(self, query_text: str, settings: SearchSettings,
                      prefetch: Optional[Callable[[List[Any]], Awaitable[Any]]] = None
                      ) -> SearchOutcome:
+        """One search (:meth:`search_once`); when ``settings.rewrite`` names a technique
+        and that search is weak, LLM-written queries are searched too and combined with
+        it (query_rewrite.py). ``outcome.rewrite`` then says what happened."""
+        outcome = await self.search_once(query_text, settings, prefetch=prefetch)
+        if settings.rewrite == "off":
+            return outcome
+        from src.domain.rag import query_rewrite
+
+        return await query_rewrite.maybe_rewrite(self, query_text, settings, outcome)
+
+    async def search_once(self, query_text: str, settings: SearchSettings,
+                          prefetch: Optional[Callable[[List[Any]], Awaitable[Any]]] = None
+                          ) -> SearchOutcome:
         """Candidates → rerank (if configured) → top_k leaves.
 
         ``outcome.timings`` holds this call's per-stage milliseconds. ``prefetch``

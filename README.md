@@ -50,6 +50,9 @@ read through OpenAI-compatible APIs).
   Rank Fusion; Chinese is word-segmented first (CKIP, jieba or bigram).
 - **Cross-encoder reranking** (`mxbai-rerank-base-v2`, `bge-reranker-v2-m3`), and MCP search says
   when nothing relevant was found.
+- **Query rewriting when a search is weak** (opt-in). When the best match scores low, the LLM
+  translates or rewords the question and Folio searches again; clear questions skip the LLM call
+  ([query rewriting](docs/how-it-works.md#query-rewriting)).
 - **Contextual retrieval.** An LLM writes a short context line for each chunk at index time;
   re-indexing an edited file only redoes the chunks that changed. Files indexed by an older
   chunking pipeline or another embedding model are marked for re-indexing.

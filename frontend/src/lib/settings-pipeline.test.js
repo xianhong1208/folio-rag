@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   pipelineStages, stageHref, STAGE_KEYS, missingModel, pdfPath, audioPath,
-  topKEffect, cutoffEffect, rerankEffect, mergeEffect, neighborEffect, fusionEffect,
+  topKEffect, cutoffEffect, rerankEffect, mergeEffect, neighborEffect, fusionEffect, rewriteEffect,
 } from './settings-pipeline'
 import { tabFromParam } from './settings-changes'
 
@@ -16,6 +16,7 @@ const saved = {
   'rag.rerank.enabled': true,
   'rag.rerank.model': 'mxbai-rerank-base-v2',
   'rag.retrieval.hybrid_fusion': 'rrf',
+  'rag.llm.model': 'gpt-oss-120b',
 }
 const values = (edits = {}) => (p) => (p in edits ? edits[p] : saved[p])
 const stage = (stages, key) => stages.find((s) => s.key === key)
@@ -54,6 +55,11 @@ describe('pipeline strip', () => {
   it('SET-PIPE-005 the search stage names the fusion in effect', () => {
     expect(stage(pipelineStages(values({ 'rag.retrieval.hybrid_fusion': 'concat' })), 'search').note).toBe('hybrid · concat')
   })
+  it('SET-PIPE-006 the search stage says when query rewriting is on, following pending values', () => {
+    expect(stage(pipelineStages(values({ 'rag.retrieval.query_rewrite.enabled': true })), 'search').note).toBe('hybrid · rrf · rewrite')
+    const pending = stage(pipelineStages(values(), new Set(['rag.retrieval.query_rewrite.enabled'])), 'search')
+    expect(pending.pending).toBe(true)
+  })
 })
 
 describe('needs a model', () => {
@@ -65,6 +71,13 @@ describe('needs a model', () => {
     const s = pipelineStages(get)
     expect(stage(s, 'rerank').state).toBe('need')
     expect(stage(s, 'parse')).toMatchObject({ state: 'need', audio: 'need' })
+  })
+  it('SET-NEED-003 query rewriting that is on needs the reranker and the LLM', () => {
+    const on = { 'rag.retrieval.query_rewrite.enabled': true }
+    expect(missingModel('rag.retrieval.query_rewrite.enabled', values({ ...on, 'rag.rerank.enabled': false }))).toEqual({ href: '/settings/models#sec-rag-rerank', label: 'Reranker model' })
+    expect(missingModel('rag.retrieval.query_rewrite.enabled', values({ ...on, 'rag.llm.model': '' }))).toEqual({ href: '/settings/models#sec-rag-llm', label: 'LLM' })
+    expect(missingModel('rag.retrieval.query_rewrite.enabled', values(on))).toBeNull()
+    expect(missingModel('rag.retrieval.query_rewrite.enabled', values({ 'rag.llm.model': '' }))).toBeNull() // off: nothing needed
   })
   it('SET-NEED-002 nothing is missing when the model is set or the switch is off', () => {
     expect(missingModel('rag.rerank.enabled', values())).toBeNull()
@@ -111,5 +124,12 @@ describe('effect diagrams', () => {
     expect(fusionEffect('rrf').order.map((o) => o.id)).toEqual(['C', 'A', 'B', 'E', 'F', 'D'])
     expect(fusionEffect('concat').order.map((o) => o.id)).toEqual(['A', 'B', 'C', 'D', 'E', 'F'])
     expect(fusionEffect('rrf').order.find((o) => o.id === 'C').src).toBe('both')
+  })
+  it('SET-FX-007 query rewriting fires only for a search whose best score is below the threshold', () => {
+    const fires = (on, t) => rewriteEffect(on, 'translate', t).samples.filter((x) => x.fires).map((x) => x.id)
+    expect(fires(true, 0.95)).toEqual(['vague'])
+    expect(fires(true, 0.62)).toEqual([]) // at the threshold is not weak
+    expect(fires(true, 1)).toEqual(['clear', 'vague'])
+    expect(fires(false, 1)).toEqual([])
   })
 })

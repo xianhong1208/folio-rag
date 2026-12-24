@@ -100,6 +100,10 @@ export const FIELDS = {
   'rag.retrieval.expand_context_neighbors': { label: 'Neighbor Count', type: 'number', hint: 'Chunks taken on each side of a hit, within its section.' },
   'rag.retrieval.auto_merging.enabled': { label: 'Auto-Merging', type: 'bool', hint: 'Return the parent when enough of its chunks match.' },
   'rag.retrieval.auto_merging.merge_threshold': { label: 'Merge Threshold', type: 'number', step: 0.05, range: [0, 1], hint: 'Share of a parent’s chunks that must match.' },
+  'rag.retrieval.query_rewrite.enabled': { label: 'Query Rewriting', type: 'bool', hint: 'When a search finds only weak matches, the LLM rewrites the question and it is searched again.', more: 'Only searches whose best rerank score is below the threshold make the extra LLM call (about 1.5 s); a clear question costs nothing. Needs the reranker and the LLM. If the LLM fails or times out, the first results are returned. MCP callers can turn it off per call with rewrite: false.' },
+  'rag.retrieval.query_rewrite.technique': { label: 'Rewrite Technique', type: 'select', options: ['translate', 'rewrite'], hint: 'translate = also search the question in the other language; rewrite = fix typos and abbreviations.', more: 'translate: Chinese questions are searched in English too and the other way round, and the two result lists are merged; it found the most on the hard eval set (a Chinese and English corpus). rewrite: one corrected question in the same language; the better of the two result lists is kept.' },
+  'rag.retrieval.query_rewrite.threshold': { label: 'Weak Below', type: 'number', step: 0.01, range: [0, 1], hint: 'A search whose best rerank score is below this is rewritten.', more: '0.95 suits mxbai-rerank-v2: on the eval sets only searches that missed the answer scored below it. Recalibrate for another reranker.' },
+  'rag.retrieval.query_rewrite.timeout': { label: 'Rewrite Timeout (s)', type: 'number', hint: 'After this the first results are returned.' },
 }
 
 export const PRESETS = {

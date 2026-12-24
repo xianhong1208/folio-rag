@@ -122,6 +122,9 @@ class QueryEngine:
         return {"results": results, "reranked": outcome.reranked,
                 "candidates": outcome.candidates, "fusion": settings.fusion,
                 "score_type": outcome.score_type,
+                # Query rewriting (#17): None when off; else whether the weak branch
+                # fired, the queries the LLM wrote and what was kept.
+                "rewrite": outcome.rewrite,
                 # Per-stage wall time (ms): embed, dense, segment, bm25, fuse, rerank.
                 "timings_ms": dict(outcome.timings)}
 

@@ -29,6 +29,7 @@ three synthetic zh-TW meeting transcripts; sources and licenses in
 | File | What it is |
 |---|---|
 | `rag/golden_qa.yaml` | ~200 questions, stratified by type (zh/en factual, cross-lingual both ways, keyword, paraphrase, table, multi-hop, ~10% unanswerable). Gold = file + exact quoted spans, never chunk ids. |
+| `rag/golden_qa_hard.yaml` | 59 golden questions reworded the way people really ask (colloquial, vague, abbreviations, typos, English about Chinese sources and the reverse, two questions in one); same answers and evidence as their source question (`source_id`), checked by hand (#17) |
 | `rag/golden_qa_build_log.yaml` | every generated question that was dropped, with the reason |
 | `rag/out_of_scope_qa.yaml` | 20 hand-written questions about subjects the corpus does not cover (type `out_of_scope`); they feed only the relevance-cutoff section |
 | `rag/llm_cache.jsonl` | cached LLM responses — rebuilding the set or the transcripts replays them |
@@ -40,6 +41,13 @@ three synthetic zh-TW meeting transcripts; sources and licenses in
 # score the running server (indexes the corpus into folder folio_eval_golden_v1 first,
 # reusing it when every file's sha256 matches); writes evals/baselines/rag-<date>-dev-<sha>.*
 .venv/bin/python scripts/eval_retrieval.py --token-file <pat.json> --runs 2
+
+# the same against the hard set (writes rag-<date>-dev-<sha>-hard.*; no out-of-scope questions)
+.venv/bin/python scripts/eval_retrieval.py --token-file <pat.json> --runs 2 --set hard
+
+# query rewriting (#17): every technique of rag.retrieval.query_rewrite on both sets,
+# MCP search only, runs interleaved; sets the runtime settings and resets them afterwards
+.venv/bin/python scripts/eval_query_rewrite.py --token-file <pat.json> --runs 3 --threshold 0.95
 
 # rebuild material (deterministic: cached LLM responses, fixed seed)
 .venv/bin/python scripts/eval_fetch_laws.py            # laws from law.moj.gov.tw
