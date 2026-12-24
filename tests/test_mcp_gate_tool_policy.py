@@ -60,7 +60,7 @@ def test_vendored_evaluator_reproduces_mcp_gate_vectors():
 
 def test_vendored_file_names_its_source():
     head = (Path(TP.__file__).parent / "mcp_gate_hooks.py").read_text(encoding="utf-8").splitlines()[0]
-    assert "examples/mcp_gate_hooks.py" in head and "e849cb3" in head
+    assert "examples/mcp_gate_hooks.py" in head and "v1.7.2" in head
 
 
 # -- settings ------------------------------------------------------------------------------------------
