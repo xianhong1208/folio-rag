@@ -14,8 +14,9 @@
 Folio 是一套開源、給 Model Context Protocol 用的檢索增強生成(RAG)伺服器。每個資料夾會成為一個
 `Folio_<folder>` 工具,有 **search**、**list**、**read** 三種模式;另有一個 `folio_find` 工具,依主題、標籤或
 metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
-**resource server**:只在本地離線驗證 token,從不簽發,搭配 [MCP Gate](https://github.com/xianhong1208/MCP_Gate)
-當授權伺服器。Folio 在 v1.1.0 以前叫 *Agentic RAG*;資料庫名稱(`agentic_rag`)與儲存目錄結構沿用舊名,
+**resource server**:只在本地離線驗證 token,從不簽發。Folio 可以單獨運作;
+[MCP Gate](https://github.com/xianhong1208/MCP_Gate) 是和它一起開發、測試的授權伺服器，只有要登入、每人各自的資料夾時才需要
+(見[登入方式](#登入方式))。Folio 在 v1.1.0 以前叫 *Agentic RAG*;資料庫名稱(`agentic_rag`)與儲存目錄結構沿用舊名,
 不需要任何遷移。
 
 ## 最新消息
@@ -118,10 +119,21 @@ Folio 監聽 `http://0.0.0.0:5039`:MCP 端點是 `/mcp`,主控台是 `/admin`。
 NLTK 3.10.4 起會拒絕其他帳號擁有或可寫入的資料檔,較長的純文字段落就會無法切分
 (`chown -R <執行服務的使用者> .venv`)。
 
+## 登入方式
+
+MCP Gate 不是必要的，從下面選一種：
+
+| 方式 | 設定 | 適合誰 | 可以用什麼 | 限制 |
+|---|---|---|---|---|
+| **不登入** | `auth.enabled: false` | 一個人，在可信任的機器上，或在你能控管的網路後面 | 所有功能，不必另外架伺服器 | 沒有登入：連得到這個 port 的人都是管理員，看得到所有資料夾。啟動時伺服器會記一筆警告。 |
+| **MCP Gate**(預設) | `MCP_GATE_URL`、`FOLIO_AUDIENCE` | 多人使用，或用 OAuth 登入的 MCP 用戶端 | 每人各自的資料夾、personal access token;可選擇開啟：約 30 秒內生效的撤銷、工具核准、存取規則與配額 | 要多跑一個服務 |
+| **其他 OAuth 2.1 伺服器** | `MCP_GATE_URL` 設成它的 issuer | — | — | 目前還不支援。Folio 固定從 `{issuer}/.well-known/jwks.json` 取簽章金鑰(沒有 OIDC discovery)、只接受 RS256,管理權限只看 `rag:admin` scope,所以 Keycloak、Entra ID 直接接不上。通用 OIDC 與 API key 已排入計畫([#106](https://github.com/xianhong1208/folio-rag/issues/106))。 |
+
 ## 快速開始
 
-Folio 透過 [MCP Gate](https://github.com/xianhong1208/MCP_Gate) 驗證身分。請先在 MCP Gate 註冊 Folio:
-MCP Gate 只會為它認得的 audience 簽發 token。
+這一節使用 MCP Gate。只想在本機快速試用、不架 MCP Gate 的話，在 `config/auth.yaml` 設定
+`auth.enabled: false`,跳過第 1、2 步(這樣做能做什麼、有什麼風險，見[登入方式](#登入方式))。
+請先在 MCP Gate 註冊 Folio:MCP Gate 只會為它認得的 audience 簽發 token。
 
 **1. 在 MCP Gate 註冊伺服器。** *Services → Register Service*,填入這台伺服器的 host、port 與路徑
 (`/mcp`)。audience 預設就是 MCP 網址,例如 `http://127.0.0.1:5039/mcp`。

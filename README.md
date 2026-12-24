@@ -14,8 +14,10 @@
 Folio is an open-source retrieval-augmented generation (RAG) server for the Model Context Protocol.
 Each folder becomes a `Folio_<folder>` tool with three modes, **search**, **list** and **read**, and
 one `folio_find` tool finds documents across all your folders by topic, tags or metadata. It
-is an OAuth 2.1 **resource server**: it verifies tokens offline and never issues them, and pairs
-with [MCP Gate](https://github.com/xianhong1208/MCP_Gate) as the authorization server. Folio was
+is an OAuth 2.1 **resource server**: it verifies tokens offline and never issues them. Folio runs
+on its own; [MCP Gate](https://github.com/xianhong1208/MCP_Gate) is the authorization server it is
+built and tested with, and is needed only for signed-in, per-person use (see
+[Sign-in options](#sign-in-options)). Folio was
 called *Agentic RAG* up to v1.1.0; the database names (`agentic_rag`) and the storage layout keep
 the old name, and nothing needs migrating.
 
@@ -134,10 +136,21 @@ Folio listens on `http://0.0.0.0:5039`: the MCP endpoint is `/mcp` and the conso
 Run it as the user that owns `.venv`: NLTK 3.10.4+ refuses data files owned or writable by another
 account, and long plain-text paragraphs then fail to split (`chown -R <service user> .venv`).
 
+## Sign-in options
+
+MCP Gate is optional. Pick one of these:
+
+| Mode | Set | Who can use it | What you get | Limits |
+|---|---|---|---|---|
+| **No sign-in** | `auth.enabled: false` | One person, on a trusted machine or behind a network you control | Every feature; no other server to run | No login: anyone who reaches the port is an admin and sees every folder. The server logs a warning at startup. |
+| **MCP Gate** (default) | `MCP_GATE_URL`, `FOLIO_AUDIENCE` | Several people, MCP clients that sign in with OAuth | Per-person folders, personal access tokens; opt-in: revocation within about 30 s, tool approvals, access rules and quotas | One more service to run |
+| **Another OAuth 2.1 server** | `MCP_GATE_URL` = its issuer | — | — | Not supported yet. Folio fetches signing keys from `{issuer}/.well-known/jwks.json` (no OIDC discovery), accepts RS256 only and takes admin rights from the `rag:admin` scope, so Keycloak or Entra ID do not work as they are. Generic OIDC and API keys are planned ([#106](https://github.com/xianhong1208/folio-rag/issues/106)). |
+
 ## Quick start
 
-Folio authenticates through [MCP Gate](https://github.com/xianhong1208/MCP_Gate). Register Folio
-there first: MCP Gate only issues tokens for audiences it knows.
+This section uses MCP Gate. For a quick local try without it, set `auth.enabled: false` in
+`config/auth.yaml` and skip steps 1–2 (see [Sign-in options](#sign-in-options) for what that
+allows). Register Folio in MCP Gate first: MCP Gate only issues tokens for audiences it knows.
 
 **1. Register the server in MCP Gate.** *Services → Register Service*, with this server's host, port
 and path (`/mcp`). The audience defaults to the MCP URL, for example `http://127.0.0.1:5039/mcp`.
