@@ -60,6 +60,8 @@ Folio 以離線方式驗證 MCP Gate 的 token,因此預設情況下,在 MCP Gat
 
 **資料夾工具以同一個工具 `Folio.folder` 核准與套用規則。** Folio 會為呼叫者的每個資料夾列出一個 `Folio_<資料夾>` 工具，並把呼叫者自己的資料夾說明寫進工具描述（`folio_find` 則帶有呼叫者的標籤與 metadata 鍵）。如果照列出的樣子釘選，每新增一個資料夾都要等管理員核准，同一個工具對每個人的雜湊值都不同，資料夾名稱與說明也會送到 MCP Gate。所以 Folio 釘選的是程式碼定義的內容：每個資料夾工具都算成 `Folio.folder`（拿掉資料夾本身的資料夾工具），其他工具則以加上個人文字之前的定義計算。核准一次就涵蓋所有資料夾；升級若改了資料夾工具的參數或說明，所有資料夾工具會先隱藏，直到新定義被核准。在 MCP Gate 裡，寫著 `Folio.folder` 的規則或 bundle 會套用到每個資料夾工具；一個人有哪些資料夾，仍由 Folio 決定（資料夾屬於 token 的 `sub`）。MCP Gate 自己的請求（*Refresh from server*、掃描、*Inspect as*）看到的就是這份清單，所以主控台不會記下任何資料夾名稱。
 
+**工具呼叫紀錄與配額（MCP Gate 1.7）。** 開啟 `auth.tool_policy` 後，Folio 也會執行 MCP Gate 的 `MCPGateToolAudit`（放在 middleware 最前面），並套用服務的配額。`/mcp` 上的每次呼叫都會在背景、每 10 秒一批，用同一個 client 回報到 `POST /oauth/calls`：工具、token id、結果（`ok`、`error`、帶原因的 `denied`，例如 `not_approved`、`missing_scope`、`quota_exceeded`，以及 `not_found`）與耗時；參數、結果和錯誤訊息一律不送。MCP Gate 在 *Tool calls* 頁面顯示這些紀錄。資料夾工具一律回報成 `Folio.folder`，和核准用同一條規則，所以資料夾名稱不會送到 MCP Gate；呼叫一個不是資料夾的 `Folio_…` 名稱（呼叫途中被刪掉的資料夾、猜的名稱）也回報成 `Folio.folder`。設在 `Folio.folder` 的配額（*Access* 分頁的 *Quotas*）把所有資料夾工具的呼叫合併計算；設在 `folio_find` 的配額只算 `folio_find`。超過配額的呼叫會收到錯誤，寫明多久後可以再試。MCP Gate 只接受它已經知道的工具的配額，所以 `Folio.folder` 的配額要在 Folio 第一次回報工具之後再設。還沒送出的呼叫留在記憶體（最多 10,000 筆），Folio 停止時送出；當機最多遺失最後 10 秒。比 1.7 舊的 MCP Gate 沒有 `/oauth/calls`：Folio 只記一次 `MCP Gate at … does not take tool call reports (older than 1.7)`，每 5 分鐘再試一次，呼叫不受影響。詳見 MCP Gate 的 [Quotas](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#quotas) 與 [Tool call reports](https://github.com/xianhong1208/MCP_Gate/blob/dev/docs/reference.md#tool-call-reports)。
+
 **設定步驟：**
 
 1. 先設定好 [revocation feed](#token-撤銷) 的 client（該節的步驟 1–2）。feed 本身可以維持關閉。

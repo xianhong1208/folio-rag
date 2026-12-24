@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Tool call reports and quotas from MCP Gate 1.7 (#98).** With `auth.tool_policy` on, Folio reports every `/mcp` tool call to MCP Gate (tool, token id, outcome, duration; no arguments or results) and enforces the quotas set for the Folio service. Folder tools are reported and limited as `Folio.folder`, so no folder name reaches MCP Gate and a quota on `Folio.folder` covers every folder tool. An MCP Gate older than 1.7 does not take reports: Folio logs that once and calls go on. `src/fastmcp_tools/mcp_gate_hooks.py` is now MCP Gate's file at dev e849cb3, unchanged. No configuration change. See [Tool approvals and access rules](docs/auth.md#tool-approvals-and-access-rules).
+
 ## [1.8.0] — 2026-12-24
 
 ### Added
