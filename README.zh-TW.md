@@ -15,7 +15,7 @@ Folio 是一套開源、給 Model Context Protocol 用的檢索增強生成(RAG)
 `Folio_<folder>` 工具,有 **search**、**list**、**read** 三種模式;另有一個 `folio_find` 工具,依主題、標籤或
 metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
 **resource server**:只在本地離線驗證 token,從不簽發。Folio 可以單獨運作;
-[MCP Gate](https://github.com/xianhong1208/MCP_Gate) 是和它一起開發、測試的授權伺服器，只有要登入、每人各自的資料夾時才需要
+[MCP Gate](https://github.com/xianhong1208/MCP_Gate) 是和它一起開發、測試的授權伺服器，是登入的其中一種方式;任何 OIDC 供應商(Keycloak、Entra ID、Auth0 等)或 API key 也可以
 (見[登入方式](#登入方式))。Folio 在 v1.1.0 以前叫 *Agentic RAG*;資料庫名稱(`agentic_rag`)與儲存目錄結構沿用舊名,
 不需要任何遷移。
 
@@ -52,7 +52,7 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
 - **看得到每個 chunk 從哪裡來。** Console 把檔案的 chunk 和 Folio 讀到的文件並排顯示,標出每個 chunk
   對應的段落,表格也以表格呈現([chunk 檢視](docs/console.zh-TW.md#chunk-檢視))。也能在那裡編輯 chunk 的文字與
   context,搜尋立刻採用([編輯 chunk](docs/console.zh-TW.md#編輯-chunk))。
-- **每人各自的資料夾。** 你只看得到自己 MCP Gate 帳號的資料夾,MCP、REST 與主控台都一樣。
+- **每人各自的資料夾。** 你只看得到自己帳號(MCP Gate 或你的 OIDC 供應商)或自己那把 API key 的資料夾,MCP、REST 與主控台都一樣。
 - **MCP Gate 的工具核准與存取規則**(選用,需 MCP Gate 1.6):只列出管理員核准過的工具,依 token 套用規則,
   缺少 scope 時回應 step-up 挑戰;搭配 MCP Gate 1.7 時,每次工具呼叫都會回報給 MCP Gate,並套用它的配額
   ([工具核准](docs/auth.zh-TW.md#工具核准與存取規則))。
@@ -121,18 +121,20 @@ NLTK 3.10.4 起會拒絕其他帳號擁有或可寫入的資料檔,較長的純�
 
 ## 登入方式
 
-MCP Gate 不是必要的，從下面選一種：
+MCP Gate 不是必要的，從下面選一種(issuer 與 API key 也可以同時開):
 
 | 方式 | 設定 | 適合誰 | 可以用什麼 | 限制 |
 |---|---|---|---|---|
 | **不登入** | `auth.enabled: false` | 一個人，在可信任的機器上，或在你能控管的網路後面 | 所有功能，不必另外架伺服器 | 沒有登入：連得到這個 port 的人都是管理員，看得到所有資料夾。啟動時伺服器會記一筆警告。 |
 | **MCP Gate**(預設) | `MCP_GATE_URL`、`FOLIO_AUDIENCE` | 多人使用，或用 OAuth 登入的 MCP 用戶端 | 每人各自的資料夾、personal access token;可選擇開啟：約 30 秒內生效的撤銷、工具核准、存取規則與配額 | 要多跑一個服務 |
-| **其他 OAuth 2.1 伺服器** | `MCP_GATE_URL` 設成它的 issuer | — | — | 目前還不支援。Folio 固定從 `{issuer}/.well-known/jwks.json` 取簽章金鑰(沒有 OIDC discovery)、只接受 RS256,管理權限只看 `rag:admin` scope,所以 Keycloak、Entra ID 直接接不上。通用 OIDC 與 API key 已排入計畫([#106](https://github.com/xianhong1208/folio-rag/issues/106))。 |
+| **其他 OIDC / OAuth 2.1 供應商**:Keycloak、Entra ID、Auth0、Authentik 等 | `MCP_GATE_URL` 設成它的 issuer、`FOLIO_AUDIENCE`;可另設 `auth.console.admin_claim` | 多人使用，用既有帳號單一登入，或用 OAuth 登入的 MCP 用戶端 | 每人各自的資料夾;透過 OIDC discovery 取得簽章金鑰;RS256 與 ES256;管理權限來自 `rag:admin` scope 或角色、群組 claim(例如 Keycloak 的 `realm_access.roles`) | access token 必須是帶 Folio audience 的 JWT:Keycloak 要加 audience mapper;Google 的 access token 是不透明的，不能用。沒有撤銷清單、工具核准與配額(只有 MCP Gate 有)。詳見[登入方式](docs/auth.zh-TW.md#登入方式)。 |
+| **API key** | `FOLIO_API_KEYS=<名稱>:<key>,...`;沒有 issuer 時設 `MCP_GATE_URL=`(空值) | 一個人或幾支程式，不必架其他伺服器 | `/mcp`、REST 與主控台都能用的 Bearer key;每把 key 都是管理員，有自己的資料夾(`key:<名稱>`) | 沒有到期時間，也沒有個人帳號：要停用就從環境變數拿掉並重新啟動。支援 OAuth 的用戶端要手動設定 `Authorization` header。詳見 [API key](docs/auth.zh-TW.md#api-key)。 |
 
 ## 快速開始
 
 這一節使用 MCP Gate。只想在本機快速試用、不架 MCP Gate 的話，在 `config/auth.yaml` 設定
-`auth.enabled: false`,跳過第 1、2 步(這樣做能做什麼、有什麼風險，見[登入方式](#登入方式))。
+`auth.enabled: false`,或在 `.env` 設 `MCP_GATE_URL=` 與 `FOLIO_API_KEYS=me:<至少 32 個字元的 key>`,
+跳過第 1、2 步(各自能做什麼、有什麼風險，見[登入方式](#登入方式);用 key 時，下面的 `<TOKEN>` 就填那把 key)。
 請先在 MCP Gate 註冊 Folio:MCP Gate 只會為它認得的 audience 簽發 token。
 
 **1. 在 MCP Gate 註冊伺服器。** *Services → Register Service*,填入這台伺服器的 host、port 與路徑
@@ -141,7 +143,7 @@ MCP Gate 不是必要的，從下面選一種：
 **2. 讓 Folio 指向 MCP Gate**,寫在 `.env`(由 `config/auth.yaml` 讀取):
 
 ```bash
-MCP_GATE_URL=http://localhost:4568          # MCP Gate 網址(RS256 JWKS issuer)
+MCP_GATE_URL=http://localhost:4568          # MCP Gate 網址(token 的 issuer)
 FOLIO_AUDIENCE=http://127.0.0.1:5039/mcp    # 必須和在 MCP Gate 註冊的 audience 一字不差
 ```
 
@@ -202,7 +204,7 @@ token。**Docker 映像檔**就是 `cloud` profile,附 PostgreSQL + pgvector 與
 | [部署 Folio](docs/deploy.zh-TW.md) | Docker 映像檔與 compose 檔、模型端點(Forgeyard、vLLM)、issuer 與 audience 如何和 MCP Gate 對齊、反向代理與 HTTPS、備份、升級 |
 | [設定](docs/configuration.zh-TW.md) | 六個設定檔與 `.env`、常用的每個設定、雲端 profile、從 1.4 升級 |
 | [升級到 1.5](docs/migrate-1.5.zh-TW.md) | 讀取 PDF 與圖片的視覺模型(Forgeyard 上的 Qwen3-VL)或文字層、透過端點的語音轉文字、私有 CA、舊設定會怎樣 |
-| [驗證](docs/auth.zh-TW.md) | 依 MCP Gate 使用者的資料夾歸屬、token 撤銷 feed,以及 MCP Gate 的工具核准與存取規則 |
+| [驗證](docs/auth.zh-TW.md) | 登入方式(MCP Gate、Keycloak 等 OIDC 供應商、API key)、用角色給管理權限、資料夾歸屬、token 撤銷 feed,以及 MCP Gate 的工具核准與存取規則 |
 | [主控台](docs/console.zh-TW.md) | 登入、兩種權限層級、每個頁面、升級或更換 embedding 模型後重新索引 |
 | [API 參考](docs/api.zh-TW.md) | MCP、REST、主控台與健康檢查端點 |
 | [備份與還原](docs/backup.zh-TW.md) | `main.py backup` / `restore`、排程備份、搬到另一台機器、匯出與匯入單一資料夾 |
