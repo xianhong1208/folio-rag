@@ -71,6 +71,11 @@ read through OpenAI-compatible APIs).
 - **Tags and metadata on documents.** Label files with tags and flat key/value metadata (client,
   year, a due date…), then filter a search or list documents across all your folders by them
   ([document filters](docs/api.md#document-filters)).
+- **Folders that sync from a source.** A folder can follow a directory on the server: a sync adds
+  new files, replaces changed ones in place (tags and metadata kept), removes files gone from the
+  directory and indexes only what changed. A sync never touches a file it did not create, and one
+  that would remove more than half of the files waits for confirmation
+  ([folder sources](docs/sources.md)). URL, Git, S3 and WebDAV sources and a schedule come next.
 - **Search across folders, by document.** One search over all your folders (or some), reranked
   once over every folder's candidates, answered as passages or as documents ranked by their best
   passage with snippets ([search across folders](docs/api.md#search-across-folders)).
@@ -228,6 +233,7 @@ when one of them is missing, [rather than starting without the data](docs/deploy
 | [Upgrading to 1.5](docs/migrate-1.5.md) | the vision model for PDFs and images (Qwen3-VL on Forgeyard) or the text layer, speech-to-text through an endpoint, a private CA, what happens to an old configuration |
 | [Authentication](docs/auth.md) | ways to sign in (MCP Gate, OIDC providers such as Keycloak, API keys), admin rights from a role, folder ownership, the token revocation feed, MCP Gate tool approvals and access rules |
 | [Console](docs/console.md) | signing in, the two permission tiers, each page, re-indexing after an upgrade or an embedding model change |
+| [Folder sources](docs/sources.md) | syncing a folder from a server directory: allowed roots, what a sync does, the safety rules, the console panel and the REST routes |
 | [API reference](docs/api.md) | MCP, REST, console and health endpoints |
 | [Backup and restore](docs/backup.md) | `main.py backup` / `restore`, scheduled backups, moving to another machine, exporting and importing one folder |
 | [PostgreSQL operations](docs/operations-postgres.md) | connection budget and database upkeep |

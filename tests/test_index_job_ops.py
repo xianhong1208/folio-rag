@@ -391,3 +391,75 @@ class TestPersistThrottle:
         manager._last_persist["j1"] -= manager._PERSIST_MIN_INTERVAL + 1
         manager._update_job_state("j1", current_file_chunks_done=2)
         assert len(manager._persisted) == 2
+
+
+# ---- sync jobs (folder sources, #21) -------------------------------------------------
+
+class TestSyncJob:
+    async def test_runs_as_a_sync_job_and_ends_through_the_tracker(self, manager):
+        """SRC-70 -- the run's summary is the job's result; the folder lock is released."""
+        async def run(tracker):
+            tracker.note("Listing the source")
+            tracker.mark_completed({"total_files": 0, "successful": 0, "failed": 0,
+                                    "message": "Sync: 2 added", "sync": {"added": 2}})
+        job = await manager.start_sync_job(folder_id=7, run=run)
+        assert job["kind"] == "sync"
+        st = await _wait_status(manager, job["job_id"], {"succeeded"})
+        assert st["message"] == "Sync: 2 added" and st["result_summary"]["sync"] == {"added": 2}
+        assert 7 not in manager._active_folders
+
+    async def test_holds_the_folder_lock(self, manager):
+        """SRC-71"""
+        gate = asyncio.Event()
+
+        async def run(tracker):
+            await gate.wait()
+            tracker.mark_completed({"total_files": 0, "successful": 0, "failed": 0})
+        job = await manager.start_sync_job(folder_id=7, run=run)
+        with pytest.raises(ConflictError):
+            await manager.start_sync_job(folder_id=7, run=run)
+        with pytest.raises(ConflictError):
+            await manager.start_indexing(MagicMock(), folder_id=7, token="t", chunk_size=None,
+                                         chunk_overlap=None, skip_existing=True)
+        gate.set()
+        await _wait_status(manager, job["job_id"], {"succeeded"})
+
+    async def test_failure_marks_the_job_failed(self, manager):
+        """SRC-72"""
+        async def run(tracker):
+            raise RuntimeError("directory gone")
+        job = await manager.start_sync_job(folder_id=7, run=run)
+        st = await _wait_status(manager, job["job_id"], {"failed"})
+        assert st["error"] == "directory gone" and 7 not in manager._active_folders
+
+    async def test_files_a_sync_indexes_show_their_stage(self, manager):
+        """SRC-73 -- like an index job's files: live stage, per-file cancel."""
+        gate = asyncio.Event()
+
+        async def run(tracker):
+            tracker.note("indexing", scope_file_ids=["f1", "f2"])
+            tracker.on_started(2, False)
+            tracker.on_file_started(1, "f1", "a.md")
+            await gate.wait()
+            tracker.mark_completed({"total_files": 2, "successful": 2, "failed": 0})
+        job = await manager.start_sync_job(folder_id=7, run=run)
+        for _ in range(100):
+            stages = manager.active_file_stages()
+            if "f1" in stages:
+                break
+            await asyncio.sleep(0.01)
+        assert stages["f2"]["stage"] == "queued" and stages["f1"]["job_id"] == job["job_id"]
+        assert await manager.cancel_file("f2", folder_id=7) == "flagged"
+        gate.set()
+        await _wait_status(manager, job["job_id"], {"succeeded"})
+
+    def test_interrupted_sync_marks_its_files(self, manager):
+        """SRC-74"""
+        manager._jobs["s1"] = IndexJobState(job_id="s1", folder_id=3, status=JobStatus.RUNNING,
+                                            kind="sync", scope_file_ids=["fa"])
+        with patch("db.indexjobdb.IndexJobDB.load_active", return_value=[]), \
+             patch("db.fileindexdb.FileIndexDB.mark_failed") as mf, \
+             patch("db.fileindexdb.FileIndexDB.get_by_file", return_value=None):
+            manager.mark_interrupted_on_startup()
+        assert manager._jobs["s1"].status == JobStatus.INTERRUPTED
+        assert mf.call_args.args[0] == "fa"

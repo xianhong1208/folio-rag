@@ -58,6 +58,9 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
   ([工具核准](docs/auth.zh-TW.md#工具核准與存取規則))。
 - **文件的標籤與 metadata。** 為檔案加上標籤與扁平的 key/value metadata(客戶、年份、到期日…),再用它們
   篩選搜尋,或列出你所有資料夾裡符合條件的文件([文件篩選](docs/api.zh-TW.md#文件篩選))。
+- **從來源同步的資料夾。** 資料夾可以跟著伺服器上的一個目錄:同步會加入新檔案、就地取代有變的檔案(標籤與
+  metadata 保留)、移除目錄裡已經沒有的檔案,只為有變的部分建立索引。同步絕不動不是它建立的檔案,一次會移除
+  超過一半檔案時會先等確認([資料夾來源](docs/sources.zh-TW.md))。網址、Git、S3、WebDAV 來源與排程接著推出。
 - **跨資料夾搜尋,以文件為單位。** 一次搜尋你所有(或部分)資料夾,所有資料夾的候選只重排一次;結果可以是段落,
   或依最佳段落排名、附上摘錄的文件([跨資料夾搜尋](docs/api.zh-TW.md#跨資料夾搜尋))。
 - **多種格式。** PDF、Office(含舊版與 RTF)、OpenDocument、HTML 與 MHTML、Markdown、EPUB、電子郵件、
@@ -206,6 +209,7 @@ token。**Docker 映像檔**就是 `cloud` profile,附 PostgreSQL + pgvector 與
 | [升級到 1.5](docs/migrate-1.5.zh-TW.md) | 讀取 PDF 與圖片的視覺模型(Forgeyard 上的 Qwen3-VL)或文字層、透過端點的語音轉文字、私有 CA、舊設定會怎樣 |
 | [驗證](docs/auth.zh-TW.md) | 登入方式(MCP Gate、Keycloak 等 OIDC 供應商、API key)、用角色給管理權限、資料夾歸屬、token 撤銷 feed,以及 MCP Gate 的工具核准與存取規則 |
 | [主控台](docs/console.zh-TW.md) | 登入、兩種權限層級、每個頁面、升級或更換 embedding 模型後重新索引 |
+| [資料夾來源](docs/sources.zh-TW.md) | 從伺服器目錄同步資料夾:允許的根目錄、一次同步做什麼、安全規則、主控台面板與 REST 路由 |
 | [API 參考](docs/api.zh-TW.md) | MCP、REST、主控台與健康檢查端點 |
 | [備份與還原](docs/backup.zh-TW.md) | `main.py backup` / `restore`、排程備份、搬到另一台機器、匯出與匯入單一資料夾 |
 | [PostgreSQL 維運](docs/operations-postgres.md) | 連線數預算與資料庫維護(英文) |

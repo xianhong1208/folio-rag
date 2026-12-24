@@ -11,6 +11,7 @@ import { isPartial, needsReindex, reindexNote, countNeedsReindex, folderStaleCou
 import { useModal } from '../contexts/ModalContext'
 import { useToast } from '../contexts/ToastContext'
 import ImportFolderDialog from '../components/ImportFolderDialog'
+import SourcesPanel from '../components/SourcesPanel'
 import { exportProblem, importSummary, importWarnings, needsIndexAfterImport } from '../lib/folderArchive'
 import { parseTags, formatTags, parseMetadata, formatMetadata } from '../lib/docLabels'
 import { askToDropEdits, editedTotal } from '../lib/chunkEdit'
@@ -366,6 +367,7 @@ export default function FoldersPage() {
           <div className="s"><div className="k">Coverage</div><div className="v" style={{ color: 'var(--matrix)' }}>{pct}<small>%</small></div><div className="d">{indexed}/{list.length} indexed</div></div>
           <div className="s"><div className="k">Embedding</div><div className="v mdl" style={{ color: 'var(--cyber)' }}>{mdl}</div><div className="d">{models.length > 1 ? 'rebuild recommended' : 'e5 · 1024d'}</div></div>
         </div>
+        <SourcesPanel folderId={cur.id} onChanged={kickPoll} />
         {sel.size > 0 && (
           <div className="bulkbar">
             <span>{sel.size} selected</span>

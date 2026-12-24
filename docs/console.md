@@ -150,6 +150,13 @@ re-index may replace edits without the note, send `"edits_confirmed": true` in t
 `POST /api/admin/manage/folders/{id}/files/{file_id}/retry` and `POST /api/admin/manage/folders/{id}/retry`,
 or `edits_confirmed=true` with `force=true` on `POST /api/rag/file/{file_id}/index`. It defaults to `false`.
 
+## Folder sources
+
+A folder's page has a **Sources** panel for the directories the folder syncs from: each source's
+path, how many files it made, its last sync and what it did, **Sync now** and **Remove**. Admins add
+a directory there (under the roots in `rag.sources.directory_roots`). See
+[Folder sources](sources.md#in-the-console).
+
 ## Re-indexing after an upgrade
 
 Chunking changes are versioned per file. A file indexed by an older pipeline keeps working exactly as before, but shows **Re-index recommended** in the folder view (and `reindex_recommended: true` in `GET /api/rag/file/{id}/index/status`). Use the row's re-index button, or the header link that selects all such files, then *Reindex selected*. Per-file re-indexing is incremental from then on; *Reindex Folder* drops the folder's table and rebuilds everything.

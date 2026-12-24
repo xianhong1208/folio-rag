@@ -115,6 +115,12 @@ API:答案會附 `answer_id`(`POST …/query` 帶 `answer: true` 時,以及 `…
 
 API:`PATCH /api/admin/manage/folders/{id}/files/{file_id}/chunks/{node_id}`,內容為 `{"text": "…", "context": "…"}`(`node_id` 來自 `/view` 端點);`GET /api/admin/manage/folders/{id}/edited-chunks` 回傳每個檔案編輯過的 chunk 數。要表明這次重新索引可以蓋掉編輯、不留紀錄,在 `POST /api/admin/manage/folders/{id}/files/{file_id}/retry` 與 `POST /api/admin/manage/folders/{id}/retry` 的內容加上 `"edits_confirmed": true`,或在 `POST /api/rag/file/{file_id}/index` 帶 `force=true` 時加上 `edits_confirmed=true`。預設為 `false`。
 
+## 資料夾來源
+
+資料夾頁面有 **Sources** 面板,列出這個資料夾同步的目錄:每個來源的路徑、它建立了幾個檔案、上次同步的時間與結果,
+以及 **Sync now** 與 **Remove**。管理員可以在這裡加入目錄(必須在 `rag.sources.directory_roots` 的根目錄底下)。
+見[資料夾來源](sources.zh-TW.md#主控台)。
+
 ## 升級後重新索引
 
 切塊流程的版本逐檔記錄。以舊版流程索引的檔案照常可用,但資料夾檢視會標示 **Re-index recommended**(`GET /api/rag/file/{id}/index/status` 也會回 `reindex_recommended: true`)。按該列的重新索引按鈕,或用標題列的連結一次選取所有這類檔案,再按 *Reindex selected*。之後逐檔重新索引都是增量的;*Reindex Folder* 則會刪掉資料夾的資料表、全部重建。

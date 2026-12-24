@@ -11,6 +11,7 @@
 | **RAG** | `POST /api/rag/query`（混合檢索 + 重排,可帶 `filters`）· `/api/rag/files/{id}/index`、`/reindex`、`/index/jobs*`（背景索引 + SSE 進度） |
 | **主控台 session** | `POST /api/console/session` `{token}`(登入)· `GET`(目前身分)· `DELETE`(登出) |
 | **主控台（admin）** | `/api/admin/overview` · `/api/admin/folders*` · `/api/admin/jobs` · `/api/admin/analytics` · `/api/admin/eval/{run,status,report}` · `/api/admin/settings*` · `/api/admin/health` · `/api/admin/audit` · `/api/admin/probe` |
+| **資料夾來源** | `GET`/`POST /api/admin/manage/folders/{id}/sources` · `POST …/sources/{sid}/sync` · `DELETE …/sources/{sid}` · `GET /api/admin/manage/source-roots`,session 或 bearer 皆可([資料夾來源](sources.zh-TW.md#rest)) |
 | **媒體(1.5 已移除)** | `POST /v1/ocr/general`、`POST /v1/transcriptions/general` 與 `GET /v1/models` 都回 **410 Gone**,附上 `Link: <…migrate-1.5.md>; rel="help"` 並說明改呼叫什麼([見下文](#15-移除v1-媒體端點))。 |
 | **維運** | `GET /health`（存活檢查）· `GET /health/detailed`（資料庫、pgvector、連線池、快取、revocation feed、[備份](backup.zh-TW.md#排程備份)）· `GET /health/cache/stats` · `POST /health/cache/clear` · `GET /health/database/stats` · `GET /metrics`（Prometheus;[監控指標](metrics.zh-TW.md)）|
 

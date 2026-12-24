@@ -11,6 +11,7 @@
 | **RAG** | `POST /api/rag/query` (hybrid retrieval + rerank, optional `filters`) · `/api/rag/files/{id}/index`, `/reindex`, `/index/jobs*` (background indexing + SSE progress) |
 | **Console session** | `POST /api/console/session` `{token}` (sign in) · `GET` (who am I) · `DELETE` (sign out) |
 | **Console (admin)** | `/api/admin/overview` · `/api/admin/folders*` · `/api/admin/jobs` · `/api/admin/analytics` · `/api/admin/eval/{run,status,report}` · `/api/admin/settings*` · `/api/admin/health` · `/api/admin/audit` · `/api/admin/probe` |
+| **Folder sources** | `GET`/`POST /api/admin/manage/folders/{id}/sources` · `POST …/sources/{sid}/sync` · `DELETE …/sources/{sid}` · `GET /api/admin/manage/source-roots` — session or bearer ([Folder sources](sources.md#over-rest)) |
 | **Media (removed in 1.5)** | `POST /v1/ocr/general`, `POST /v1/transcriptions/general` and `GET /v1/models` answer **410 Gone** with `Link: <…migrate-1.5.md>; rel="help"` and what to call instead ([below](#removed-in-15-the-v1-media-endpoints)). |
 | **Operational** | `GET /health` (liveness) · `GET /health/detailed` (database, pgvector, connection pool, cache, revocation feed, [backups](backup.md#scheduled-backups)) · `GET /health/cache/stats` · `POST /health/cache/clear` · `GET /health/database/stats` · `GET /metrics` (Prometheus; [Metrics](metrics.md)) |
 

@@ -96,7 +96,7 @@ def _admin_routes():
 
 def test_route_inventory_is_complete():
     # If this changes, extend the matrix below (and the report table) for the new route.
-    assert len(_admin_routes()) == 43
+    assert len(_admin_routes()) == 48
 
 
 @pytest.mark.parametrize("method, path", _admin_routes())
@@ -141,6 +141,11 @@ PER_FOLDER = [
     ("GET", "/api/admin/manage/folders/{f}/edited-chunks", None, "src.domain.rag.chunk_edit.edited_counts"),
     ("PUT", "/api/admin/manage/folders/{f}/answers/" + FID + "/feedback",
      {"question": "q?", "answer": "a", "rating": -1, "reason": "other"}, "db.answer_feedback_db.rate"),
+    ("GET", "/api/admin/manage/folders/{f}/sources", None, "db.source_db.list_sources"),
+    ("POST", "/api/admin/manage/folders/{f}/sources", {"kind": "directory", "path": "/srv"},
+     "db.source_db.create_source"),
+    ("POST", "/api/admin/manage/folders/{f}/sources/1/sync", None, "src.adapter.source_sync.start_sync"),
+    ("DELETE", "/api/admin/manage/folders/{f}/sources/1", None, "db.source_db.delete_source"),
 ]
 
 
@@ -302,6 +307,7 @@ ADMIN_WRITES = [
     ("POST", "/api/admin/probe/embedding", None, "src.domain.rag.model_probe.probe_role", {}),
     ("GET", "/api/admin/audit", None, f"{_SVC}.audit_log", []),
     ("GET", "/api/admin/resources", None, "db.admin_stats.system_resources", {}),
+    ("GET", "/api/admin/manage/source-roots", None, "src.domain.sources.directory.configured_roots", []),
 ]
 
 

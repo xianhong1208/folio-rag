@@ -10,6 +10,12 @@ rag:
     # Per-file / per-job limits default to 10 days (IndexingConfig in src/config/model.py);
     # for temporary tweaks use FOLIO_PER_FILE_TIMEOUT_SECONDS / FOLIO_JOB_TIMEOUT_SECONDS.
 
+  # Folder sources (docs/sources.md): server directories a folder may sync files from.
+  # Absolute paths, set here only. Empty = directory sources are off. Only rag:admin can
+  # add a directory source, at or below one of these roots.
+  sources:
+    directory_roots: []
+
   # Hierarchical chunking — leaves are split by Docling, parents are composed afterward
   chunking:
     # [parent_target_tokens, leaf_chunk_size]: larger parent → fuller context but higher return cost; smaller leaf → more precise but fragmented

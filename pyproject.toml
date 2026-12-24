@@ -149,6 +149,8 @@ omit = [
     "src/adapter/rag_indexing.py",
     "src/adapter/rag_query.py",
     "src/adapter/rag_maintenance.py",
+    # a folder source's sync run (storage + DB + jobs): tests/integration/test_source_sync_db.py
+    "src/adapter/source_sync.py",
     # API routers and Depends (FastAPI + DB)
     "src/api/router/health.py",
     "src/api/router/index.py",
