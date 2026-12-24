@@ -432,9 +432,13 @@ def _doc_item_kind(item: Any) -> Optional[str]:
     """Map a Docling doc_item's label to a coarse content kind, or None.
 
     Docling labels items (DocItemLabel: TABLE / PICTURE / TEXT / …). We only care
-    about the multi-modal ones. Defensive across Docling versions — the label may be
+    about the multi-modal ones. A ``[Figure: ...]`` paragraph (a figure described by the
+    vision model, see figures.py) is a picture too. Defensive across Docling versions — the label may be
     an enum (``.value``/``.name``) or a bare string.
     """
+    from src.domain.rag.figures import is_figure_text
+    if is_figure_text(getattr(item, "text", None) or ""):
+        return "picture"  # a figure description (#18), whichever parser wrote it
     label = getattr(item, "label", None)
     if label is None:
         return None
@@ -627,6 +631,12 @@ def _refine_chunks_for_token_budget(
         token_count = _count_tokens(tokenizer, text)
         is_table = meta.get("content_type") == "table"
         budget = table_budget if is_table else max_tokens
+        if meta.get("content_type") == "picture" and token_count <= budget:
+            # A figure description is its own passage: merged into the text around it, the
+            # whole chunk would be labelled a figure (and the figure diluted).
+            _flush_pending()
+            output.append({"text": text, **meta})
+            continue
 
         # Never merge across a section boundary.
         if pending and section_key(pending[0][1].get("headings")) != section_key(meta.get("headings")):
@@ -879,6 +889,7 @@ def docling_convert_once(
     progress_cb: Optional[Any] = None,
     report: Optional[dict] = None,
     table_max_tokens: Optional[int] = None,
+    figures: Optional[Any] = None,
 ) -> tuple[str, List[dict]]:
     """Parse with Docling once, returning both the full text and chunk records (with headings/page_no).
 
@@ -890,11 +901,13 @@ def docling_convert_once(
         file_name: Original file name
         max_tokens: Maximum tokens per chunk
         tokenizer: HuggingFace tokenizer name
-        progress_cb: accepted for the loader's common signature; document formats have no
-            pages to count, so it is not called.
+        progress_cb: called as figures are described (``("loading", done, figures)``);
+            document formats have no pages to count.
         report: optional dict filled with ``warning`` (pages that could not be parsed,
             None when complete), ``missing_pages`` and ``view`` (see chunk_docling_document).
         table_max_tokens: budget a table may use before it is split (default max_tokens).
+        figures: a figures.FigureDescriber (a vision model is configured) to describe the
+            document's pictures; None skips them (docling drops pictures from the chunks).
 
     Returns:
         (full_text, chunk_records) — full Markdown text + chunk records
@@ -943,6 +956,8 @@ def docling_convert_once(
             report["warning"] = parse_warning
             report["missing_pages"] = missing_pages(result) if parse_warning else []
         doc = result.document
+        from src.domain.rag.figures import describe_docling_pictures
+        describe_docling_pictures(doc, figures, file_name, warnings=report, progress_cb=progress_cb)
 
         # 2-3. Markdown export + chunking (shared with the vision and text-layer paths)
         return chunk_docling_document(doc, file_name, max_tokens=max_tokens, tokenizer=tokenizer,

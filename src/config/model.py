@@ -649,6 +649,9 @@ class ParsingConfig(BaseModel):
     context_chars: int = Field(800, ge=0, le=8000)
     max_pages_per_file: int = Field(500, ge=0)  # 0 = unlimited; larger files fail up front
     max_pages_per_day: int = Field(0, ge=0)  # process-wide UTC-day page budget; 0 = unlimited
+    # Embedded images (text-layer PDFs, Office files) described per file; each also counts
+    # as one page against the two caps above. 0 = unlimited.
+    max_figures_per_file: int = Field(50, ge=0)
     # A page that still fails after retries is replaced by a visible marker ("mark") or
     # fails the whole file ("fail"). min_success_ratio fails the file if too few pages parse.
     on_page_failure: Literal["mark", "fail"] = "mark"

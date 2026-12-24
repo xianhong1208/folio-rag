@@ -33,7 +33,7 @@ describe('tabs', () => {
     for (const p of Object.keys(FIELDS)) if (/\.(api_key|base_url|model)$/.test(p)) expect(tabOfField(p), p).toBe('models')
     // switches and tuning are not
     for (const p of ['rag.rerank.enabled', 'rag.rerank.score_threshold', 'rag.rerank.top_n', 'rag.rerank.gap_threshold',
-      'rag.rerank.auto_template', 'rag.parsing.pdf', 'rag.parsing.max_pages_per_file', 'rag.parsing.on_page_failure',
+      'rag.rerank.auto_template', 'rag.parsing.pdf', 'rag.parsing.max_pages_per_file', 'rag.parsing.max_figures_per_file', 'rag.parsing.on_page_failure',
       'rag.contextual_retrieval.enabled', 'rag.asr.enabled', 'rag.asr.language', 'rag.asr.chinese_conversion',
       'rag.asr.segment_seconds', 'rag.retrieval.default_top_k']) {
       expect(isModelField(p), p).toBe(false)

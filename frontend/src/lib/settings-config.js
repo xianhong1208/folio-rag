@@ -74,6 +74,7 @@ export const FIELDS = {
   'rag.parsing.max_concurrency': { label: 'Pages in Flight', type: 'number', hint: 'Pages sent to the vision model at once, server-wide.', more: 'The pages of one file run in this many ordered blocks.' },
   'rag.parsing.max_pages_per_file': { label: 'Max Pages per File', type: 'number', hint: '0 = unlimited; larger files are refused before any call.' },
   'rag.parsing.max_pages_per_day': { label: 'Max Pages per Day', type: 'number', hint: '0 = unlimited.', more: 'For the whole server; resets at UTC midnight.' },
+  'rag.parsing.max_figures_per_file': { label: 'Max Figures per File', type: 'number', hint: 'Images described per file; each counts as a page. 0 = unlimited.', more: 'Embedded images in text-layer PDFs and Office files get one vision call each; icons and logos are skipped. Over the cap the file still indexes, without those descriptions.' },
   'rag.parsing.on_page_failure': { label: 'On Page Failure', type: 'select', options: ['mark', 'fail'], hint: 'mark = keep the file and mark the page; fail = fail the file.' },
   'rag.asr.enabled': { label: 'Enable Audio Transcription', type: 'bool', hint: 'Off = audio uploads are refused.' },
   'rag.asr.base_url': { label: 'Endpoint', type: 'text', hint: 'OpenAI-compatible base URL, usually ending in /v1.', more: 'For example https://forgeyard.example:7860/v1.' },
