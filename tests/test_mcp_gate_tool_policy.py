@@ -385,7 +385,7 @@ async def test_calls_are_reported_with_folder_tools_as_the_template_and_no_folde
     await _call(env, "Folio_manuals", BOB)
     await _call(env, env.find)
     with pytest.raises(ToolError):
-        await _call(env, "Folio_payroll_secrets")  # no such folder: the caller's own text, not reported either
+        await _call(env, "Folio_payroll_secrets")  # no such folder: reported as the template, not as typed
     env.gate.approved = {_digest(await env.mcp.get_tool(env.find))}
     await env.pinning.poll_policy()
     with pytest.raises(ToolError, match="not available"):
