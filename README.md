@@ -16,8 +16,8 @@ Each folder becomes a `Folio_<folder>` tool with three modes, **search**, **list
 one `folio_find` tool finds documents across all your folders by topic, tags or metadata. It
 is an OAuth 2.1 **resource server**: it verifies tokens offline and never issues them. Folio runs
 on its own; [MCP Gate](https://github.com/xianhong1208/MCP_Gate) is the authorization server it is
-built and tested with, and is needed only for signed-in, per-person use (see
-[Sign-in options](#sign-in-options)). Folio was
+built and tested with, and one of several ways to sign in: any OIDC provider (Keycloak, Entra ID,
+Auth0, ...) or API keys work too (see [Sign-in options](#sign-in-options)). Folio was
 called *Agentic RAG* up to v1.1.0; the database names (`agentic_rag`) and the storage layout keep
 the old name, and nothing needs migrating.
 
@@ -62,8 +62,8 @@ read through OpenAI-compatible APIs).
   read, with each chunk's passage highlighted and tables drawn as tables
   ([chunk view](docs/console.md#the-chunk-view)). A chunk's text and context can be edited there;
   search uses the edit at once ([editing a chunk](docs/console.md#editing-a-chunk)).
-- **Per-person folders.** You only see the folders of your MCP Gate account, over MCP, REST and the
-  console alike.
+- **Per-person folders.** You only see the folders of your own account (MCP Gate or your OIDC
+  provider), or of your API key, over MCP, REST and the console alike.
 - **Tool approvals and access rules from MCP Gate** (opt-in, MCP Gate 1.6): only tools an admin
   approved are listed, per-token rules apply, and a missing scope gets a step-up challenge; with
   MCP Gate 1.7, every tool call is reported to MCP Gate and its quotas apply
@@ -138,19 +138,21 @@ account, and long plain-text paragraphs then fail to split (`chown -R <service u
 
 ## Sign-in options
 
-MCP Gate is optional. Pick one of these:
+MCP Gate is optional. Pick one of these (an issuer and API keys can also be on together):
 
 | Mode | Set | Who can use it | What you get | Limits |
 |---|---|---|---|---|
 | **No sign-in** | `auth.enabled: false` | One person, on a trusted machine or behind a network you control | Every feature; no other server to run | No login: anyone who reaches the port is an admin and sees every folder. The server logs a warning at startup. |
 | **MCP Gate** (default) | `MCP_GATE_URL`, `FOLIO_AUDIENCE` | Several people, MCP clients that sign in with OAuth | Per-person folders, personal access tokens; opt-in: revocation within about 30 s, tool approvals, access rules and quotas | One more service to run |
-| **Another OAuth 2.1 server** | `MCP_GATE_URL` = its issuer | — | — | Not supported yet. Folio fetches signing keys from `{issuer}/.well-known/jwks.json` (no OIDC discovery), accepts RS256 only and takes admin rights from the `rag:admin` scope, so Keycloak or Entra ID do not work as they are. Generic OIDC and API keys are planned ([#106](https://github.com/xianhong1208/folio-rag/issues/106)). |
+| **Another OIDC / OAuth 2.1 provider**: Keycloak, Entra ID, Auth0, Authentik, ... | `MCP_GATE_URL` = its issuer, `FOLIO_AUDIENCE`; optionally `auth.console.admin_claim` | Several people, single sign-on with the accounts you already have, MCP clients that sign in with OAuth | Per-person folders; signing keys found through OIDC discovery; RS256 and ES256; admin rights from the `rag:admin` scope or a role or group claim (for example Keycloak's `realm_access.roles`) | Access tokens must be JWTs with Folio's audience: Keycloak needs an audience mapper; Google's access tokens are opaque and do not work. No revocation feed, tool approvals or quotas (MCP Gate only). See [Ways to sign in](docs/auth.md#ways-to-sign-in). |
+| **API keys** | `FOLIO_API_KEYS=<name>:<key>,...`; `MCP_GATE_URL=` (empty) when there is no issuer | One person or a few scripts, no other server | A bearer key for `/mcp`, REST and the console; each key is an admin with its own folders (`key:<name>`) | No expiry or per-person accounts: remove a key from the environment and restart to stop it. OAuth-capable clients need the `Authorization` header set by hand. See [API keys](docs/auth.md#api-keys). |
 
 ## Quick start
 
 This section uses MCP Gate. For a quick local try without it, set `auth.enabled: false` in
-`config/auth.yaml` and skip steps 1–2 (see [Sign-in options](#sign-in-options) for what that
-allows). Register Folio in MCP Gate first: MCP Gate only issues tokens for audiences it knows.
+`config/auth.yaml`, or `MCP_GATE_URL=` and `FOLIO_API_KEYS=me:<a 32+ character key>` in `.env`, and
+skip steps 1–2 (see [Sign-in options](#sign-in-options) for what each allows; with a key, use it as
+`<TOKEN>` below). Register Folio in MCP Gate first: MCP Gate only issues tokens for audiences it knows.
 
 **1. Register the server in MCP Gate.** *Services → Register Service*, with this server's host, port
 and path (`/mcp`). The audience defaults to the MCP URL, for example `http://127.0.0.1:5039/mcp`.
@@ -158,7 +160,7 @@ and path (`/mcp`). The audience defaults to the MCP URL, for example `http://127
 **2. Point Folio at MCP Gate** in `.env` (`config/auth.yaml` reads them):
 
 ```bash
-MCP_GATE_URL=http://localhost:4568          # MCP Gate base URL (RS256 JWKS issuer)
+MCP_GATE_URL=http://localhost:4568          # MCP Gate base URL (the token issuer)
 FOLIO_AUDIENCE=http://127.0.0.1:5039/mcp    # must equal the audience registered in MCP Gate
 ```
 
@@ -224,7 +226,7 @@ when one of them is missing, [rather than starting without the data](docs/deploy
 | [Deploying Folio](docs/deploy.md) | the Docker image and compose file, model endpoints (Forgeyard, vLLM), the issuer and audience with MCP Gate, a reverse proxy with HTTPS, backups, upgrades |
 | [Configuration](docs/configuration.md) | the six config files and `.env`, every setting you are likely to touch, the cloud profile, upgrading from 1.4 |
 | [Upgrading to 1.5](docs/migrate-1.5.md) | the vision model for PDFs and images (Qwen3-VL on Forgeyard) or the text layer, speech-to-text through an endpoint, a private CA, what happens to an old configuration |
-| [Authentication](docs/auth.md) | folder ownership by MCP Gate user, the token revocation feed, MCP Gate tool approvals and access rules |
+| [Authentication](docs/auth.md) | ways to sign in (MCP Gate, OIDC providers such as Keycloak, API keys), admin rights from a role, folder ownership, the token revocation feed, MCP Gate tool approvals and access rules |
 | [Console](docs/console.md) | signing in, the two permission tiers, each page, re-indexing after an upgrade or an embedding model change |
 | [API reference](docs/api.md) | MCP, REST, console and health endpoints |
 | [Backup and restore](docs/backup.md) | `main.py backup` / `restore`, scheduled backups, moving to another machine, exporting and importing one folder |

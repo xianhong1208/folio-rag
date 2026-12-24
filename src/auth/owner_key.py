@@ -11,6 +11,9 @@ The ``sub:`` prefix keeps the new keys apart from the legacy per-token keys
 claimed yet; see :mod:`src.adapter.folder_claim` for how those move over.
 
 A token without a ``sub`` cannot own folders and is refused for folder operations.
+
+A configured API key (src/auth/api_keys.py) is not a person: its folders are owned by
+``key:<name>``. It is recognised before any claim is read.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from typing import Optional
 
 import jwt
 
+from src.auth.api_keys import OWNER_PREFIX as KEY_OWNER_PREFIX, match_api_key, owner_key_for_name
 from src.domain.exceptions import InvalidTokenError
 
 OWNER_PREFIX = "sub:"
@@ -30,8 +34,8 @@ _SUB_DIGEST_PREFIX = "sub:sha256:"
 
 MISSING_SUB_MESSAGE = (
     "This token has no subject (sub claim). Folio keys folders on the person a token "
-    "belongs to, so it cannot be used for folder operations. Use a token issued by "
-    "MCP Gate for a user (a personal access token or an OAuth sign-in)."
+    "belongs to, so it cannot be used for folder operations. Use a token issued to a "
+    "user (an MCP Gate personal access token, an OAuth sign-in) or an API key."
 )
 
 
@@ -55,6 +59,11 @@ def owner_key_for_sub(sub: Optional[str]) -> str:
     if len(key) > _OWNER_KEY_MAX:
         return _SUB_DIGEST_PREFIX + hashlib.sha256(sub.encode()).hexdigest()
     return key
+
+
+def is_key_owner(owner_key: Optional[str]) -> bool:
+    """True for the owner key of an API key (``key:<name>``)."""
+    return bool(owner_key) and owner_key.startswith(KEY_OWNER_PREFIX)
 
 
 def is_person_key(owner_key: Optional[str]) -> bool:
@@ -92,15 +101,25 @@ def unverified_claims(token: str) -> dict:
     return claims if isinstance(claims, dict) else {}
 
 
+def owner_for_api_key(token: str) -> Optional[TokenOwner]:
+    """Owner of ``token`` when it is a configured API key (``key:<name>``), else None."""
+    name = match_api_key(token)
+    if name is None:
+        return None
+    key = owner_key_for_name(name)
+    return TokenOwner(owner_key=key, sub=key, jti=None)
+
+
 def owner_from_bearer(token: str) -> TokenOwner:
     """Owner of an already-verified bearer token (MissingSubjectError without ``sub``).
 
     The signature is verified upstream (the REST auth dependency, the FastMCP auth
-    provider, the console sign-in) and intentionally not re-checked here.
+    provider, the console sign-in) and intentionally not re-checked here. An API key
+    owns its folders as ``key:<name>``.
     """
-    return owner_from_claims(unverified_claims(token))
+    return owner_for_api_key(token) or owner_from_claims(unverified_claims(token))
 
 
 def owner_key_from_bearer(token: str) -> str:
-    """The owner key (``"sub:<sub>"``) of an already-verified bearer token."""
+    """The owner key (``"sub:<sub>"`` or ``"key:<name>"``) of an already-verified bearer token."""
     return owner_from_bearer(token).owner_key

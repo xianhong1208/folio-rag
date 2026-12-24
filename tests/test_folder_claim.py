@@ -372,3 +372,12 @@ def test_claim_for_is_awaitable_from_async_code():
     with patch.object(fc, "claim_legacy_folders", return_value=[]) as c:
         asyncio.run(fc.claim_for(TokenOwner(owner_key=OWNER, sub="u", jti=JTI)))
     assert c.called
+
+
+@pytest.mark.parametrize("jti", ["key:ops", "sub:bob"])
+def test_a_jti_shaped_like_an_owner_key_claims_nothing(jti):
+    """Folders of an API key (key:<name>) or a person (sub:<sub>) are never legacy folders,
+    whatever jti a token carries (#106)."""
+    from db import folder_claim_db
+    with patch.object(folder_claim_db, "has_legacy", side_effect=AssertionError("looked up")):
+        assert fc.claim_legacy_folders(jti, "sub:mallory", actor="mallory") == []

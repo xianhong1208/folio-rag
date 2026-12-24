@@ -6,10 +6,10 @@
 
 ## 主控台登入
 
-登入方式是貼上一把**由 MCP Gate 發給本服務的 access token**,通常是 personal access token(PAT)。伺服器會用跟 REST / MCP 呼叫完全相同的方式離線驗證一次(簽章、issuer、audience、到期時間;token 必須帶 `sub` 與 `jti`),通過後設定一個 HttpOnly 的 session cookie。Token 本身不會被儲存,也不會回傳。
+登入方式是貼上一把**發給本服務的 access token**,通常是 MCP Gate 的 personal access token(PAT),或你的 OIDC 供應商發的 access token;也可以貼 [API key](auth.zh-TW.md#api-key)。伺服器會用跟 REST / MCP 呼叫完全相同的方式離線驗證一次(簽章、issuer、audience、到期時間;token 必須帶 `sub` 與 `jti`),通過後設定一個 HttpOnly 的 session cookie。Token 本身不會被儲存,也不會回傳。
 
 - **Session 就是你本人。** 你看到、能管理的,正好是這把 token 所屬使用者擁有的資料夾(資料夾以它的 `sub` 綁定)—— 也就是該使用者每一把 token 透過 REST 與 MCP 能存取的那些。在主控台建立的資料夾同樣歸你所有。其他使用者的資料夾完全看不到。
-- **兩個層級。** 任何有效的 token 都能登入並管理自己的資料夾。修改執行期 **Settings**、測試任意端點、讀取設定 **Audit Log** 與全伺服器的儲存用量,需要 **`rag:admin`** scope。沒有它時,Settings 與 System Health 為唯讀(secret 一律遮蔽),Overview / Index Jobs / Query Analytics 一律只涵蓋自己的資料夾——`rag:admin` 只開放全域設定,永遠看不到其他使用者的資料夾、工作或查詢。管理者另外會在 Overview 看到還有多少資料夾仍屬於 1.4.1 之前的「單一 token」key(見[資料夾歸屬](auth.zh-TW.md#資料夾歸屬))。
+- **兩個層級。** 任何有效的 token 都能登入並管理自己的資料夾。修改執行期 **Settings**、測試任意端點、讀取設定 **Audit Log** 與全伺服器的儲存用量,需要 **`rag:admin`** scope(設了 `auth.console.admin_claim` 時，有管理員角色也可以;API key 一律是管理員，見[用角色或群組給管理權限](auth.zh-TW.md#用角色或群組給管理權限))。沒有它時,Settings 與 System Health 為唯讀(secret 一律遮蔽),Overview / Index Jobs / Query Analytics 一律只涵蓋自己的資料夾——`rag:admin` 只開放全域設定,永遠看不到其他使用者的資料夾、工作或查詢。管理者另外會在 Overview 看到還有多少資料夾仍屬於 1.4.1 之前的「單一 token」key(見[資料夾歸屬](auth.zh-TW.md#資料夾歸屬))。
 - **Session** 持續 `auth.console.session_hours`(8 小時)或到 token 到期為止,取較早者。啟用 [revocation feed](auth.zh-TW.md#token-撤銷) 後,在 MCP Gate 撤銷 token 也會在一個輪詢間隔內結束它的 session;未啟用時,進行中的 session 會持續到到期或按 *Sign out*(驗證是離線的)。
 
 **在 MCP Gate 發 token。** MCP Gate 不需要任何程式修改:

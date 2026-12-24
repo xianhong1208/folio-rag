@@ -10,7 +10,7 @@ commit.
 | File | Holds |
 |---|---|
 | `config/database.yaml` | `database`: connection, pools, retention, backups |
-| `config/auth.yaml` | `auth`: MCP Gate issuer and audience, scopes, console sign-in, revocation feed, tool approvals |
+| `config/auth.yaml` | `auth`: token issuer (MCP Gate or OIDC) and audience, algorithms, scopes, console sign-in and admin role, revocation feed, tool approvals |
 | `config/models.yaml` | `rag.profile`, and where each model runs: `rag.embedding`, `rag.llm`, `rag.contextual_llm`, `rag.rerank`, `rag.asr`, `rag.parsing` |
 | `config/mcp.yaml` | `app.tool_prefix`, `auth.dynamic_tools` (per-folder tools), `modules.enabled` |
 | `config/retrieval.yaml` | `rag.indexing`, `rag.chunking`, `rag.contextual_retrieval`, `rag.vector_store`, `rag.retrieval` (including `segmenter`) |
@@ -34,7 +34,8 @@ lists every variable. An empty value means "not set".
 |---|---|---|
 | `DATABASE_URL` | `database.url` | `postgresql://postgres:CHANGE_ME@localhost:5432/folio` |
 | `DATABASE_PORT` | `database.port` (used only when the URL has no port) | empty |
-| `MCP_GATE_URL` | `auth.issuer` | `http://localhost:4568` |
+| `MCP_GATE_URL` | `auth.issuer`: the token issuer, MCP Gate or an OIDC provider; empty = API keys only | `http://localhost:4568` |
+| `FOLIO_API_KEYS` | named admin API keys, `<name>:<key>,...` (read from the environment only, [API keys](auth.md#api-keys)) | empty |
 | `FOLIO_AUDIENCE` | `auth.audience` | `http://127.0.0.1:5039/mcp` |
 | `MCP_GATE_INTERNAL_URL` | `auth.internal_url`: where Folio fetches MCP Gate's keys and revocation feed when the issuer address does not work from here (Docker Compose: `http://mcp-gate:4568`); tokens are still checked against `auth.issuer` | empty (= the issuer) |
 | `FOLIO_REVOCATION_ENABLED`, `FOLIO_REVOCATION_CLIENT_ID`, `FOLIO_REVOCATION_CLIENT_SECRET` | `auth.revocation.*` | `false`, empty, empty |
@@ -66,11 +67,13 @@ The settings you are likely to touch:
 | `database.backup.{dir,enabled,interval_hours,keep,pg_bin_dir}` | `backups`, `false`, `24`, `7`, PATH | Where `main.py backup` writes archives, and the server's own backup schedule (off by default) with how many archives it keeps — see [Backup and restore](backup.md). |
 | `database.backup.folder_import_max_mb` | `2048` | Largest folder archive the console's **Import** accepts (MB); the upload is streamed and refused with 413 as soon as it passes this — see [In the console](backup.md#in-the-console). |
 | `FOLIO_INDEXING_CONCURRENCY`, `FOLIO_PER_FILE_TIMEOUT_SECONDS`, `FOLIO_JOB_TIMEOUT_SECONDS` | from `rag.indexing` | Runtime overrides for the indexing limits. The pre-rename `RAG_*` names still work and log a deprecation warning. |
-| `auth.enabled` / `MCP_GATE_URL` / `FOLIO_AUDIENCE` | `true` / MCP Gate URL / this server's `/mcp` URL | OAuth 2.1 verification against MCP Gate (`auth.issuer`, `auth.audience`). |
+| `auth.enabled` / `MCP_GATE_URL` / `FOLIO_AUDIENCE` | `true` / MCP Gate URL / this server's `/mcp` URL | Token verification against the issuer (`auth.issuer`, `auth.audience`): MCP Gate or any OIDC provider; see [Ways to sign in](auth.md#ways-to-sign-in). |
+| `auth.algorithms` | `[RS256, ES256]` | Token signature algorithms accepted; asymmetric only (`none` and HS* stop the start). |
 | `auth.console.session_hours` | `8` | Longest a console session lasts (it also ends when the token expires). |
 | `auth.console.session_secret` | *(generated)* | Key that signs the session cookie; `${ENV_VAR}` works. Unset → generated once into `storage/.console_session_secret` (gitignored), so sessions survive restarts. |
 | `auth.console.secure_cookie` | `auto` | Cookie `Secure` flag: `auto` = only over https; `true` behind a TLS-terminating proxy. |
 | `auth.console.admin_scope` | `rag:admin` | Scope that unlocks the console's global settings. |
+| `auth.console.admin_claim` / `admin_values` | empty / `[]` | Admin rights from a role or group claim too, e.g. `realm_access.roles` / `[folio-admin]` — see [Admin rights from a role or a group](auth.md#admin-rights-from-a-role-or-a-group). |
 | `auth.revocation.*` | disabled | MCP Gate revocation feed, so revoked tokens stop working before they expire — see [Token revocation](auth.md#token-revocation). |
 | `auth.tool_policy.*` | disabled | MCP Gate tool approvals and access rules on `/mcp` (uses the revocation client) — see [Tool approvals and access rules](auth.md#tool-approvals-and-access-rules). |
 | `rag.embedding.{model,dimension}`, `EMBEDDING_BASE_URL` | `intfloat/multilingual-e5-large`, `1024`, `:7075/v1` | Embedding model; `dimension` **must** equal the model's real output dim. |

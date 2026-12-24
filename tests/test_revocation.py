@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import time
 import urllib.parse
+from unittest.mock import patch
 from types import SimpleNamespace
 
 import httpx
@@ -482,7 +483,9 @@ def test_auth_provider_uses_the_revocation_aware_verifier():
     cfg = SimpleNamespace(
         auth=SimpleNamespace(enabled=True, issuer=ISSUER, audience=AUDIENCE, required_scopes=[]),
         server=SimpleNamespace(host="127.0.0.1", port=5039))
-    assert isinstance(build_auth_provider(cfg).token_verifier, RevocationAwareJWTVerifier)
+    with patch("src.auth.jwks.httpx.get", lambda url, **kw: httpx.Response(404)):
+        verifier = asyncio.run(build_auth_provider(cfg).token_verifier._verifier_for("RS256"))
+    assert isinstance(verifier, RevocationAwareJWTVerifier)
 
 
 async def test_mcp_transport_answers_401_invalid_token(rsa_key, tokens):

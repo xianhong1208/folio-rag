@@ -117,7 +117,8 @@ def export_name(folder_name: str, now: Optional[datetime] = None) -> str:
 
 
 def resolve_owner(value: str) -> str:
-    """The folder owner key for ``--owner``: ``console``, ``sub:<sub>`` or a bare sub.
+    """The folder owner key for ``--owner``: ``console``, ``sub:<sub>``, ``key:<name>`` (an API
+    key) or a bare sub.
 
     Raises FolderRefused when no storage directory can be derived from it.
     """
@@ -126,9 +127,10 @@ def resolve_owner(value: str) -> str:
     from src.storage.file_storage import owner_dir_name
     value = (value or "").strip()
     if not value:
-        raise FolderRefused("an owner is required: the person's MCP Gate user id (sub), or console")
+        raise FolderRefused("an owner is required: the person's user id (sub), key:<name> "
+                            "for an API key, or console")
     try:
-        key = value if value == "console" else owner_key_for_sub(
+        key = value if value == "console" or value.startswith("key:") else owner_key_for_sub(
             value[len(OWNER_PREFIX):] if value.startswith(OWNER_PREFIX) else value)
         owner_dir_name(key)
     except (ValueError, InvalidTokenError) as e:

@@ -32,16 +32,17 @@ export function parseApiError(data, status) {
 }
 
 const LOGIN_MESSAGES = {
-  token_expired: 'This token has expired. Issue a new one in MCP Gate.',
-  wrong_audience: 'This token was issued for a different service. Issue a token for Folio in MCP Gate.',
-  wrong_issuer: 'This token was not issued by the MCP Gate this server trusts.',
+  token_expired: 'This token has expired. Issue a new one.',
+  wrong_audience: 'This token was issued for a different service. Issue a token for Folio.',
+  wrong_issuer: 'This token was not issued by the issuer this server trusts.',
   bad_signature: 'The token signature is invalid.',
-  unknown_signing_key: 'The token was not signed by the trusted MCP Gate.',
+  unknown_signing_key: 'The token was not signed by the trusted issuer.',
   malformed_token: 'That does not look like an access token.',
   missing_jti: 'This token has no token ID (jti). Use an MCP Gate personal access token.',
   missing_sub: 'This token belongs to no one (it has no subject). Use an MCP Gate personal access token issued to your account.',
   insufficient_scope: 'This token is missing a scope the server requires.',
-  jwks_unavailable: 'Cannot reach MCP Gate to check the token. Try again shortly.',
+  jwks_unavailable: 'Cannot reach the issuer to check the token. Try again shortly.',
+  invalid_api_key: 'That is not a valid API key.',
   login_required: 'Paste an access token to sign in.',
   csrf_failed: 'The sign-in request was refused (cross-origin). Reload the page and try again.',
 }
@@ -58,10 +59,11 @@ export function expiredNotice(code) {
   return null
 }
 
-// Display name for the user badge: the token subject, else its id prefix.
+// Display name for the user badge: the API key's name, the token subject, else its id prefix.
 export function sessionLabel(s) {
   if (!s) return ''
   if (s.mode === 'open') return 'Open mode'
+  if (s.api_key) return `key:${s.api_key}`
   return s.sub || s.jti_prefix || 'Signed in'
 }
 

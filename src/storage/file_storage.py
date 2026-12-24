@@ -83,6 +83,7 @@ def owner_dir_name(owner_key: str) -> str:
       200 characters (MCP Gate's user ids are UUIDs), else ``subh_<sha256 of the sub>``.
       ``:`` is not a safe path character, hence the mapping; the two prefixes cannot
       produce the same directory.
+    - ``key:<name>`` (an API key; names are already safe) -> ``key_<name>``.
     - anything else (a legacy per-token jti, ``console`` in open mode) is used as-is
       after the safe-name check, so existing folders keep their directories.
 
@@ -98,6 +99,11 @@ def owner_dir_name(owner_key: str) -> str:
         except ValueError:
             pass
         return "subh_" + hashlib.sha256(sub.encode("utf-8")).hexdigest()
+    from src.auth.api_keys import OWNER_PREFIX as KEY_PREFIX
+    if owner_key and owner_key.startswith(KEY_PREFIX):
+        name = owner_key[len(KEY_PREFIX):]
+        _validate_safe_name(name, "key name")
+        return f"key_{name}"
     _validate_safe_name(owner_key, "user_token")
     return owner_key
 

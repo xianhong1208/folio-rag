@@ -170,3 +170,15 @@ def test_claimed_rows_are_locked_until_the_claim_commits(env):
             with pytest.raises(OperationalError):
                 other.execute(text('UPDATE "Folders" SET name = \'x\' WHERE id = :i'), {"i": f.id})
             other.rollback()
+
+
+def test_api_key_folders_are_not_legacy_and_cannot_be_claimed(env):
+    """A folder of an API key (key:<name>, #106) is no pre-1.4.1 per-token folder: it is not
+    counted, and a token whose jti happens to equal the owner key cannot take it."""
+    key_owner = f"key:ops-{uuid.uuid4().hex[:8]}"
+    before = folder_claim_db.count_legacy()
+    f = _folder(key_owner, "docs")
+    assert folder_claim_db.count_legacy() == before
+    _, person = _ids()
+    assert fc.claim_legacy_folders(key_owner, person, actor="user") == []
+    assert _row(f.id)[0] == key_owner

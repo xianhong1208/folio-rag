@@ -58,6 +58,9 @@ describe('sessionLabel', () => {
     expect(sessionLabel({ mode: 'open' })).toBe('Open mode')
     expect(sessionLabel(null)).toBe('')
   })
+  it('names an API key session by the key name, never a token field', () => {
+    expect(sessionLabel({ mode: 'token', api_key: 'ops', sub: null, jti_prefix: null })).toBe('key:ops')
+  })
 })
 
 describe('expiresIn', () => {

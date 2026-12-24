@@ -152,9 +152,13 @@ def get_server_logger():
 
 
 def mask_token(token: Optional[str]) -> str:
-    """Mask a token, showing only the first 8 characters."""
+    """Mask a token, showing only the first 8 characters; an API key shows only its name."""
     if not token:
         return "-"
+    from src.auth.api_keys import match_api_key
+    name = match_api_key(token)
+    if name is not None:
+        return f"key:{name}"
     return f"{token[:8]}..." if len(token) > 8 else token
 
 

@@ -167,6 +167,11 @@ MCP_GATE_ADMIN_PASSWORD=<夠強的密碼>             #   `docker compose logs m
 **MCP Gate 在別處**：把 `MCP_GATE_URL` 設成它的 `OAUTH_ISSUER`，`MCP_GATE_INTERNAL_URL` 留空，前提是容器
 連得到那個位址。
 
+**不用 MCP Gate**:把 `MCP_GATE_URL` 設成其他 OIDC issuer(例如 Keycloak 的
+`https://sso.example.com/realms/<realm>`),`FOLIO_AUDIENCE` 設成它的 token 帶的 audience;或在 `.env` 設
+`MCP_GATE_URL=`(空值)與 `FOLIO_API_KEYS=<名稱>:<key>`,只用 API key。compose 檔會把空的 `MCP_GATE_URL`
+原樣傳進容器。詳見[登入方式](auth.zh-TW.md#登入方式),裡面有 Keycloak 的設定步驟。
+
 **撤銷清單**：沒有它的話，在 MCP Gate 撤銷的權杖在 Folio 這邊會一直有效到過期為止。設定方式見
 [驗證：權杖撤銷](auth.zh-TW.md)，並把 `FOLIO_REVOCATION_ENABLED`、`FOLIO_REVOCATION_CLIENT_ID` 和
 `FOLIO_REVOCATION_CLIENT_SECRET` 寫進 `.env`。

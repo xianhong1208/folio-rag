@@ -21,7 +21,7 @@ from typing import Optional
 
 from fastmcp.server.dependencies import get_access_token, get_http_request
 
-from src.auth.owner_key import TokenOwner, owner_from_bearer, owner_from_claims
+from src.auth.owner_key import TokenOwner, owner_for_api_key, owner_from_bearer, owner_from_claims
 from src.domain.exceptions import InvalidTokenError
 from src.log import get_mcptools_logger
 
@@ -58,6 +58,10 @@ def _extract_owner() -> tuple[TokenOwner, bool]:
     if len(parts) != 2 or not parts[1]:
         raise InvalidTokenError("Token is empty or malformed")
 
+    # An API key owns its folders as key:<name>; it has no claims and nothing to claim.
+    key_owner = owner_for_api_key(parts[1])
+    if key_owner is not None:
+        return key_owner, False
     # Ownership key = the person the token belongs to (its sub), not the token.
     claims = _verified_claims(parts[1])
     if claims is not None:

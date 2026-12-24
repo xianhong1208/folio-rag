@@ -31,9 +31,10 @@ services:
     environment:
       # The database service below. Set POSTGRES_PASSWORD in .env; a DATABASE_URL in .env is not used here.
       DATABASE_URL: postgresql://folio:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/folio
-      # MCP Gate's issuer, exactly as it is written into every token (`iss`), and this server's audience, exactly as
-      # MCP Gate registered it (`aud`). Both are compared as exact strings: scheme, host, port and path.
-      MCP_GATE_URL: ${MCP_GATE_URL:-http://localhost:${MCP_GATE_PORT:-4568}}
+      # The token issuer (MCP Gate, or an OIDC provider such as Keycloak), exactly as it is written into every token
+      # (`iss`), and this server's audience (`aud`). Both are compared as exact strings: scheme, host, port and path.
+      # MCP_GATE_URL= (set but empty) in .env = no issuer, API keys only (FOLIO_API_KEYS in .env; docs/auth.md).
+      MCP_GATE_URL: ${MCP_GATE_URL-http://localhost:${MCP_GATE_PORT:-4568}}
       FOLIO_AUDIENCE: ${FOLIO_AUDIENCE:-http://localhost:${FOLIO_PORT:-5039}/mcp}
       # Where Folio itself reaches MCP Gate when the issuer is not reachable from inside this container
       # (with the mcp-gate profile: http://mcp-gate:4568). Empty = MCP_GATE_URL.
@@ -77,7 +78,7 @@ services:
       - "${MCP_GATE_PORT:-4568}:4568"
     environment:
       # The same address as MCP_GATE_URL above: MCP Gate writes it into every token as `iss`.
-      OAUTH_ISSUER: ${MCP_GATE_URL:-http://localhost:${MCP_GATE_PORT:-4568}}
+      OAUTH_ISSUER: ${MCP_GATE_URL-http://localhost:${MCP_GATE_PORT:-4568}}
       # Folio fetches the signing keys at http://mcp-gate:4568 (MCP_GATE_INTERNAL_URL), a host name MCP Gate
       # refuses unless it is allowed.
       ALLOWED_HOSTS: mcp-gate

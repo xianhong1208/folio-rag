@@ -50,7 +50,7 @@ def _parser() -> argparse.ArgumentParser:
     which = e.add_mutually_exclusive_group(required=True)
     which.add_argument("--id", type=int, dest="folder_id", help="the folder's id")
     which.add_argument("--name", help="the folder's name (with --owner)")
-    e.add_argument("--owner", help="whose folder --name is: an MCP Gate user id (sub), or console")
+    e.add_argument("--owner", help="whose folder --name is: a user id (sub), key:<name> for an API key, or console")
     where = e.add_mutually_exclusive_group()
     where.add_argument("--output", type=Path, help="archive file to write (default: "
                        "<database.backup.dir>/folio-folder-<name>-<UTC time>.tar)")
@@ -60,7 +60,8 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("archive", type=Path)
     i.add_argument("--config-dir", default="config")
     i.add_argument("--owner", required=True,
-                   help="who owns the new folder: an MCP Gate user id (sub), or console in open mode")
+                   help="who owns the new folder: a user id (sub), key:<name> for an API key, "
+                        "or console in open mode")
     i.add_argument("--name", help="name of the new folder (default: the exported name; -2, -3, … "
                                   "when the owner already has one)")
     i.add_argument("--files-only", action="store_true",

@@ -38,7 +38,7 @@ from types import SimpleNamespace
 from typing import Callable, Optional
 
 from src.adapter.db_offload import run_db
-from src.auth.owner_key import TokenOwner, is_person_key
+from src.auth.owner_key import TokenOwner, is_key_owner, is_person_key
 from src.log import get_adapter_logger
 from src.utils.names import MAX_NAME_LEN
 
@@ -192,6 +192,8 @@ def claim_legacy_folders(jti: Optional[str], owner_key: Optional[str], *,
     """
     if not jti or not is_person_key(owner_key) or jti == owner_key:
         return []
+    if is_person_key(jti) or is_key_owner(jti):
+        return []  # a jti shaped like a current owner key never names legacy folders
     if jti == OPEN_MODE_OWNER or _is_checked(jti):
         return []
     from db import folder_claim_db as cdb

@@ -184,11 +184,22 @@ class TestInternalUrl:
         assert s.issuer == "http://localhost:4568"  # tokens are still checked against the issuer
 
     def test_the_mcp_transport_verifies_against_the_issuer_with_keys_from_internal_url(self):
+        import asyncio
+
+        import httpx
         from src.auth.mcp_gate_auth import build_auth_provider
+        asked = []
+
+        def _get(url, **kw):  # MCP Gate's discovery document names the public issuer's JWKS
+            asked.append(url)
+            return httpx.Response(200, json={"issuer": "http://localhost:4568",
+                                             "jwks_uri": "http://localhost:4568/.well-known/jwks.json"})
         provider = build_auth_provider(_auth_config(internal_url="http://mcp-gate:4568"))
-        verifier = provider.token_verifier
+        with patch("src.auth.jwks.httpx.get", _get):
+            verifier = asyncio.run(provider.token_verifier._verifier_for("RS256"))
+        assert asked == ["http://mcp-gate:4568/.well-known/openid-configuration"]
         assert verifier.jwks_uri == "http://mcp-gate:4568/.well-known/jwks.json"
-        assert verifier.issuer == "http://localhost:4568"
+        assert verifier.issuer == ["http://localhost:4568", "http://localhost:4568/"]
         assert [str(a) for a in provider.authorization_servers] == ["http://localhost:4568"]
 
     def test_the_revocation_feed_is_polled_at_internal_url(self, monkeypatch):
