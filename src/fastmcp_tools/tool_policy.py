@@ -20,6 +20,13 @@ folder tools until the new definition is approved. Rules and scopes name ``Folio
 folder tools (which folders a person has is still Folio's own ownership check). MCP Gate's own
 requests (refresh, scan, "Inspect as") are shown exactly that list: the registered tools and
 ``Folio.folder``.
+
+Tool call reports and quotas (MCP Gate 1.7). ``MCPGateToolAudit`` runs first and reports each call
+(tool, token id, outcome, duration; never arguments or results) to ``POST <MCP Gate>/oauth/calls``
+in the background; an MCP Gate older than 1.7 has no such endpoint, which is logged once while calls
+go on. The same rule as pinning applies: a folder tool is reported as ``Folio.folder``, so no folder
+name reaches MCP Gate, and a quota set on ``Folio.folder`` counts the calls of every folder tool.
+Unsent calls are kept in memory only (no spool file) and sent on shutdown.
 """
 
 from __future__ import annotations
@@ -125,6 +132,18 @@ def _is_folder_tool(name: str) -> bool:
         return False
 
 
+def _reported_name(name: str) -> str:
+    """The name a call is reported under: ``Folio.folder`` for a folder tool, and for any other
+    ``<prefix>_`` name (a folder deleted during the call, a folder name guessed by the caller), so
+    no folder name reaches MCP Gate; Folio's other tools (``folio_find``) under their own name."""
+    from src.fastmcp_tools.dynamic_tool_manager import configured_tool_prefix, folder_template_name
+    from src.fastmcp_tools.find_tool import FIND_TOOL_NAME
+
+    if _is_folder_tool(name) or (name != FIND_TOOL_NAME and name.startswith(configured_tool_prefix() + "_")):
+        return folder_template_name()
+    return name
+
+
 def _folder_tools_possible() -> bool:
     from src.fastmcp_tools.dynamic_tool_manager import DynamicToolManager
 
@@ -135,6 +154,25 @@ def _folder_tools_possible() -> bool:
     return True
 
 
+class FolioToolAudit(hooks.MCPGateToolAudit):
+    """MCPGateToolAudit reporting every folder tool as ``Folio.folder`` (``_reported_name``). Both
+    paths that record a call, the middleware and the step-up gate's challenge, go through record()."""
+
+    def record(self, claims, tool: str, *args: Any, **kwargs: Any) -> None:
+        super().record(claims, _reported_name(tool), *args, **kwargs)
+
+
+class FolioToolQuotas(hooks.ToolQuotas):
+    """ToolQuotas matching a folder tool's call against quotas set on ``Folio.folder``."""
+
+    def __init__(self, policy_name):
+        super().__init__()
+        self._policy_name = policy_name
+
+    def take(self, quotas: list, claims: Mapping[str, Any], tool: str) -> Optional[str]:
+        return super().take(quotas, claims, self._policy_name(tool))
+
+
 class FolioToolPinning(hooks.MCPGateToolPinning):
     """MCPGateToolPinning with every folder tool pinned and ruled as ``Folio.folder``, and every
     other tool pinned by its registered definition (see the module docstring)."""
@@ -143,6 +181,7 @@ class FolioToolPinning(hooks.MCPGateToolPinning):
         super().__init__(client, **kwargs)
         self.server = server
         self._template: Any = None
+        self.quotas = FolioToolQuotas(self._policy_name)
 
     # -- what is pinned --------------------------------------------------------------------
     def folder_template(self):
@@ -213,37 +252,48 @@ class FolioToolPinning(hooks.MCPGateToolPinning):
 # -- module state ---------------------------------------------------------------------------
 
 _pinning: Optional[FolioToolPinning] = None
+_audit: Optional[FolioToolAudit] = None
 
 
 def get_tool_pinning() -> Optional[FolioToolPinning]:
     return _pinning
 
 
+def get_tool_audit() -> Optional[FolioToolAudit]:
+    return _audit
+
+
 def install_tool_policy(mcp, settings: Optional[ToolPolicySettings]) -> Optional[list]:
-    """Add the pinning middleware to ``mcp`` and return the ASGI middleware for ``http_app`` (the
-    step-up gate), or None when the tool policy is off (nothing is added)."""
-    global _pinning
+    """Add the audit (first) and pinning middleware to ``mcp`` and return the ASGI middleware for
+    ``http_app`` (the step-up gate), or None when the tool policy is off (nothing is added)."""
+    global _pinning, _audit
     _pinning = None
+    _audit = None
     if settings is None:
         logger.info("MCP Gate tool approvals and access rules: DISABLED (auth.tool_policy.enabled: false) - "
                     "every tool is listed to every token")
         return None
     from starlette.middleware import Middleware
 
+    client = FeedClient(settings)
+    audit = FolioToolAudit(client)
     pinning = FolioToolPinning(
-        FeedClient(settings),
+        client,
         server=mcp,
         cache_file=settings.cache_file,
         fail_open=settings.fail_open,
         poll_interval=settings.poll_interval,
     )
+    mcp.middleware.insert(0, audit)  # first: it also sees the calls pinning refuses
     mcp.add_middleware(pinning)
     _pinning = pinning
+    _audit = audit
     logger.info(
         f"MCP Gate tool approvals and access rules: ENABLED (policy: {settings.mcp_gate_url}/oauth/policy, "
         f"client: {settings.client_id}, poll every {settings.poll_interval:g}s, "
-        f"fail_mode: {'open' if settings.fail_open else 'closed'}, cache: {settings.cache_file})")
-    return [Middleware(hooks.MCPGateScopeGate, pinning=pinning, server=mcp)]
+        f"fail_mode: {'open' if settings.fail_open else 'closed'}, cache: {settings.cache_file}); "
+        f"tool calls reported to {settings.mcp_gate_url}/oauth/calls")
+    return [Middleware(hooks.MCPGateScopeGate, pinning=pinning, server=mcp, audit=audit)]
 
 
 def tool_policy_status() -> Optional[dict]:
@@ -253,11 +303,14 @@ def tool_policy_status() -> Optional[dict]:
 
 @asynccontextmanager
 async def tool_policy_lifespan():
-    """Stop the policy poller and close its HTTP client on shutdown (no-op when off)."""
+    """Send the waiting call reports, stop the policy poller and close their HTTP client on
+    shutdown (no-op when off)."""
     try:
         yield
     finally:
-        pinning = _pinning
+        audit, pinning = _audit, _pinning
+        if audit is not None:
+            await audit.close()  # before the client it sends with is closed
         if pinning is not None:
             await pinning.close()
             await pinning.verifier.close()

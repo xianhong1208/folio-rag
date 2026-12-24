@@ -53,7 +53,8 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
   context,搜尋立刻採用([編輯 chunk](docs/console.zh-TW.md#編輯-chunk))。
 - **每人各自的資料夾。** 你只看得到自己 MCP Gate 帳號的資料夾,MCP、REST 與主控台都一樣。
 - **MCP Gate 的工具核准與存取規則**(選用,需 MCP Gate 1.6):只列出管理員核准過的工具,依 token 套用規則,
-  缺少 scope 時回應 step-up 挑戰([工具核准](docs/auth.zh-TW.md#工具核准與存取規則))。
+  缺少 scope 時回應 step-up 挑戰;搭配 MCP Gate 1.7 時,每次工具呼叫都會回報給 MCP Gate,並套用它的配額
+  ([工具核准](docs/auth.zh-TW.md#工具核准與存取規則))。
 - **文件的標籤與 metadata。** 為檔案加上標籤與扁平的 key/value metadata(客戶、年份、到期日…),再用它們
   篩選搜尋,或列出你所有資料夾裡符合條件的文件([文件篩選](docs/api.zh-TW.md#文件篩選))。
 - **跨資料夾搜尋,以文件為單位。** 一次搜尋你所有(或部分)資料夾,所有資料夾的候選只重排一次;結果可以是段落,

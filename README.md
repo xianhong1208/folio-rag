@@ -63,7 +63,8 @@ read through OpenAI-compatible APIs).
 - **Per-person folders.** You only see the folders of your MCP Gate account, over MCP, REST and the
   console alike.
 - **Tool approvals and access rules from MCP Gate** (opt-in, MCP Gate 1.6): only tools an admin
-  approved are listed, per-token rules apply, and a missing scope gets a step-up challenge
+  approved are listed, per-token rules apply, and a missing scope gets a step-up challenge; with
+  MCP Gate 1.7, every tool call is reported to MCP Gate and its quotas apply
   ([tool approvals](docs/auth.md#tool-approvals-and-access-rules)).
 - **Tags and metadata on documents.** Label files with tags and flat key/value metadata (client,
   year, a due date…), then filter a search or list documents across all your folders by them

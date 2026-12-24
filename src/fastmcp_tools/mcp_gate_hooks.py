@@ -1,7 +1,8 @@
-# Vendored from MCP Gate (github.com/xianhong1208/MCP_Gate) examples/mcp_gate_hooks.py at dev 62bf227 (1.6),
+# Vendored from MCP Gate (github.com/xianhong1208/MCP_Gate) examples/mcp_gate_hooks.py at dev e849cb3 (1.7),
 # unchanged below this header. Update it by copying the file again; tests/test_mcp_gate_tool_policy.py
-# checks it against MCP Gate's golden vectors (tests/fixtures/mcp_gate/). Folio uses MCPGateToolPinning and
-# MCPGateScopeGate through src/fastmcp_tools/tool_policy.py; MCPGateVerifier is unused (Folio has its own).
+# checks it against MCP Gate's golden vectors (tests/fixtures/mcp_gate/). Folio uses MCPGateToolPinning,
+# MCPGateScopeGate and MCPGateToolAudit through src/fastmcp_tools/tool_policy.py; MCPGateVerifier is unused
+# (Folio has its own).
 # ruff: noqa
 """MCPGateVerifier: FastMCP's JWTVerifier plus MCP Gate's revocation feed and usage reports.
 
@@ -55,6 +56,12 @@ MCPGateScopeGate is the ASGI half of the same check (step-up): a ``tools/call`` 
 HTTP 403 ``insufficient_scope`` challenge before FastMCP answers, so MCP clients that support step-up ask the user for
 that scope and retry. Clients that do not still see the reason, which names the scope to add.
 
+It also enforces the server's quotas (#43, ``features=quotas1``): calls per minute and per day for a token, client, user
+or every caller. This server counts and refuses; MCP Gate supplies what the server's other processes used today.
+
+MCPGateToolAudit (#41) reports every tool call to MCP Gate (tool, caller, outcome, duration; never arguments or
+results), in the background. Put it first in the middleware list and pass it to MCPGateScopeGate as ``audit``.
+
 Copy this single file next to your server; it needs only ``fastmcp`` and ``httpx`` (``pyjwt`` and
 ``cryptography`` as well when using ``private_key_pem``).
 """
@@ -70,11 +77,14 @@ import re
 import tempfile
 import time
 import uuid
+from collections import Counter, deque
+from contextvars import ContextVar
+from datetime import datetime, timedelta
 from typing import Any, Mapping, Optional
 from urllib.parse import urlsplit
 
 import httpx
-from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import NotFoundError, ToolError, ValidationError
 from fastmcp.server.auth.providers.jwt import JWTVerifier
 from fastmcp.server.middleware import Middleware
 
@@ -267,7 +277,7 @@ def mcp_tool_dict(tool: Any) -> dict:
 # requires one -> hidden; otherwise allowed. A rule with an unknown effect denies the tools it names (every tool when
 # it names none); a rule with an unknown subject kind matches every token (both fail closed).
 RULES_VERSION = 1
-FEATURES = "rules1"  # sent with every poll: MCP Gate then answers with the access policy (feed format 2)
+FEATURES = "rules1 quotas1"  # sent with every poll: MCP Gate answers with the access policy (format 2) and quotas
 
 ACCESS_ALLOWED = "allowed"
 ACCESS_HIDDEN = "hidden"
@@ -396,6 +406,136 @@ class PolicyUnavailable(Exception):
     """The feed answered with something this middleware cannot use (wrong server, another hash version)."""
 
 
+# ====================================================================== quotas (#43)
+QUOTAS_VERSION = 1
+_QUOTA_CLAIM = {"pat": "jti", "client": "client_id", "user": "sub", "everyone": "sub"}
+
+
+class _CountedCall:
+    """The call being answered, shared by MCPGateToolAudit (did its report arrive?) and ToolQuotas (which counts to
+    take back once MCP Gate's usage includes it). ``state``: None (not reported yet), "reported" or "lost"."""
+    __slots__ = ("counts", "state")
+
+    def __init__(self):
+        self.counts: list = []
+        self.state: Optional[str] = None
+
+
+_current_call: ContextVar[Optional[_CountedCall]] = ContextVar("mcp_gate_current_call", default=None)
+
+
+def _is_quota(quota: Any) -> bool:
+    if not isinstance(quota, dict) or not isinstance(quota.get("id"), str):
+        return False
+    subject, tools = quota.get("subject"), quota.get("tools")
+    limits = [quota.get("per_minute"), quota.get("per_day")]
+    return (isinstance(subject, dict) and subject.get("kind") in _QUOTA_CLAIM
+            and (subject["kind"] == "everyone" or isinstance(subject.get("id"), str))
+            and isinstance(tools, list) and all(isinstance(t, str) for t in tools)
+            and any(n is not None for n in limits)
+            and all(n is None or (type(n) is int and n >= 1) for n in limits))
+
+
+def _wait_text(seconds: float) -> str:
+    seconds = max(1, int(seconds + 0.999))
+    if seconds < 120:
+        return f"{seconds} s"
+    minutes = -(-seconds // 60)
+    return f"{minutes} min" if minutes < 120 else f"{minutes // 60} h {minutes % 60} min"
+
+
+class ToolQuotas:
+    """Counts the calls of this process against the quotas MCP Gate sends.
+
+    Per minute: the last 60 seconds of this process. Per day: what MCP Gate counted today from the reports of every
+    process of this server, plus the calls let through here that MCP Gate may not have yet. A call is taken back from
+    the second part once a usage answer that was asked for after its report arrived is in: never lost in between, at
+    most counted twice until the next poll."""
+
+    def __init__(self):
+        self._recent: dict = {}         # (quota id, caller) -> times (monotonic) of the last minute
+        self._used: dict = {}           # {quota id: {caller: calls today}} from MCP Gate
+        self._own: Counter = Counter()  # (quota id, caller) -> calls today not known to be in _used
+        self._open: list = []           # the _CountedCalls behind _own that can still be reported
+        self._day = self._local_day()
+
+    @staticmethod
+    def _local_day() -> tuple:
+        start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        return start.timestamp(), (start + timedelta(days=1)).timestamp()
+
+    def _start_day(self, start: float, end: float) -> None:
+        self._day = (start, end)
+        self._used = {}
+        self._own.clear()
+        self._open.clear()
+
+    def take(self, quotas: list, claims: Mapping[str, Any], tool: str) -> Optional[str]:
+        """Count a call when every matching quota has room (None), else say why not and count nothing. There is no
+        await in here, so calls arriving together cannot pass the limit together."""
+        now, clock = time.time(), time.monotonic()
+        if now >= self._day[1]:
+            days = int((now - self._day[1]) // 86400)
+            self._start_day(self._day[1] + days * 86400, self._day[1] + (days + 1) * 86400)
+        minute, day = [], []
+        for quota in quotas:
+            subject = quota["subject"]
+            caller = claims.get(_QUOTA_CLAIM[subject["kind"]])
+            if not caller or (subject["kind"] != "everyone" and caller != subject["id"]):
+                continue
+            if _ALL_TOOLS not in quota["tools"] and tool not in quota["tools"]:
+                continue
+            key, per_minute, per_day = (quota["id"], caller), quota.get("per_minute"), quota.get("per_day")
+            if per_day is not None:
+                if self._used.get(key[0], {}).get(caller, 0) + self._own[key] >= per_day:
+                    return self._refusal(tool, per_day, "day", self._day[1] - now)
+                day.append(key)
+            if per_minute is not None:
+                times = self._recent.setdefault(key, deque())
+                while times and times[0] <= clock - 60:
+                    times.popleft()
+                if len(times) >= per_minute:
+                    return self._refusal(tool, per_minute, "minute", times[-per_minute] + 60 - clock)
+                minute.append(times)
+        for times in minute:
+            times.append(clock)
+        if day:
+            self._own.update(day)
+            call = _current_call.get()
+            if call is not None:
+                call.counts = day
+                self._open.append(call)
+        return None
+
+    @staticmethod
+    def _refusal(tool: str, limit: int, window: str, wait: float) -> str:
+        return (f"Quota reached for tool '{tool}': {limit} call{'s' if limit != 1 else ''} per {window}. "
+                f"Try again in {_wait_text(wait)}.")
+
+    def reported(self) -> list:
+        return [call for call in self._open if call.state == "reported"]
+
+    def sync(self, usage: Any, reported: list) -> None:
+        """Take over MCP Gate's usage; ``reported`` is what reported() returned before it was asked."""
+        clock = time.monotonic()
+        self._recent = {key: times for key, times in self._recent.items() if times and times[-1] > clock - 60}
+        if not isinstance(usage, dict) or not isinstance(usage.get("used"), dict):
+            return
+        start, end = usage.get("day_start"), usage.get("day_end")
+        if not all(isinstance(t, (int, float)) for t in (start, end)) or end <= time.time():
+            return  # MCP Gate's clock is still on yesterday
+        if start != self._day[0]:
+            self._start_day(start, end)
+        self._day = (start, end)
+        self._used = {quota: dict(callers) for quota, callers in usage["used"].items() if isinstance(callers, dict)}
+        done = set(map(id, reported))
+        for call in self._open:
+            if id(call) in done:
+                self._own.subtract(call.counts)
+        self._own = +self._own
+        self._open = [call for call in self._open if id(call) not in done and call.state != "lost"]
+
+
 class MCPGateToolPinning(Middleware):
     """Hide and refuse every tool whose definition MCP Gate has not approved.
 
@@ -421,6 +561,11 @@ class MCPGateToolPinning(Middleware):
     refused with an error naming the scope. The policy is kept and cached with the approvals, so the last rules
     received keep applying while MCP Gate is unreachable. An MCP Gate older than 1.6 answers format 1 (no rules):
     only approvals are enforced then. MCP Gate's own probe tokens still see every approved and unapproved tool.
+
+    Quotas (#43): a call needs room in every quota that matches its token and tool, else it fails with an error that
+    says when to try again (``ToolQuotas``). The quotas are cached like the rules; the counts are not, so a restart
+    while MCP Gate is away starts them at zero. Run MCPGateToolAudit too: a daily limit is shared by several processes,
+    and survives a restart, only through the calls they report.
     """
 
     def __init__(
@@ -443,6 +588,7 @@ class MCPGateToolPinning(Middleware):
         # {"approved", "pending", "rejected": set, "access": dict | None, "etag", "received_at"}
         self._policy: Optional[dict] = None
         self._policy_source: Optional[str] = None  # "feed" | "cache"
+        self.quotas = ToolQuotas()
         self._to_report: dict[str, dict] = {}     # hash -> definition, waiting to be sent
         self._reported: set[str] = set()          # hashes MCP Gate already acknowledged
         self._task: Optional[asyncio.Task] = None
@@ -553,27 +699,31 @@ class MCPGateToolPinning(Middleware):
         if _requested_version is not None:
             version = _requested_version(meta)
         elif meta and isinstance(meta, Mapping) and meta.get("fastmcp"):
-            raise ToolError(NOT_AVAILABLE.format(name=name))  # cannot tell which version would run
+            raise _refused(NOT_AVAILABLE.format(name=name), "denied", "not_approved")  # cannot tell which version
         else:
             version = None
         tool = await fastmcp_context.fastmcp.get_tool(name, version=version)
         if tool is None:
-            raise ToolError(NOT_AVAILABLE.format(name=name))
+            raise _refused(NOT_AVAILABLE.format(name=name), "not_found")
         digest = self._note(tool)
         if digest is None or not self.is_allowed(digest):
             logger.warning("Refused a call to tool %r: its definition (%s) is not approved in MCP Gate (%s)",
                            name, (digest or "unhashable")[:12], self.state)
-            raise ToolError(NOT_AVAILABLE.format(name=name))
+            raise _refused(NOT_AVAILABLE.format(name=name), "denied", "not_approved")
         claims = self._token_claims()
         verdict = self.access(name, claims)
         if verdict["decision"] == ACCESS_HIDDEN:
             logger.warning("Refused a call to tool %r for client %s: %s %s", name, (claims or {}).get("client_id"),
                            verdict["reason"], ", ".join(verdict["rule_ids"]))
-            raise ToolError(NOT_AVAILABLE.format(name=name))
+            raise _refused(NOT_AVAILABLE.format(name=name), "denied", verdict["reason"])
         if verdict["decision"] == ACCESS_NEEDS_SCOPE:
             logger.info("Refused a call to tool %r for client %s: needs scope %r", name,
                         (claims or {}).get("client_id"), verdict["challenge"])
-            raise ToolError(scope_refusal(name, verdict["challenge"], claims))
+            raise _refused(scope_refusal(name, verdict["challenge"], claims), "denied", verdict["reason"])
+        full = self.quotas.take((self._policy or {}).get("quotas") or [], claims or {}, name)
+        if full is not None:
+            logger.info("Refused a call to tool %r for client %s: %s", name, (claims or {}).get("client_id"), full)
+            raise _refused(full, "denied", "quota_exceeded")
         return await call_next(context)
 
     # ------------------------------------------------------------------ background sync
@@ -625,7 +775,9 @@ class MCPGateToolPinning(Middleware):
         form = {"features": FEATURES}
         if self._policy is not None and self._policy_source == "feed":
             form["etag"] = self._policy["etag"]
+        reported = self.quotas.reported()  # before asking: these calls are in the usage MCP Gate answers with
         data = await self.verifier._post("/oauth/policy", form)
+        self.quotas.sync(data.get("quota_usage"), reported)
         if data.get("unchanged") and self._policy is not None and self._policy_source == "feed":
             return
         policy = self._parse(data, origin="feed")
@@ -672,10 +824,26 @@ class MCPGateToolPinning(Middleware):
                 raise PolicyUnavailable(f"{origin}: {key} is not a list of hashes")
             lists[key] = set(values)
         access = self._parse_access(data.get("access") if origin == "cache" else data, origin=origin)
+        quotas = self._parse_quotas(data, origin=origin)
         etag = data.get("etag")
         received = data.get("received_at") if origin == "cache" else time.time()
-        return {**lists, "access": access, "etag": etag if isinstance(etag, str) else None,
+        return {**lists, "access": access, "quotas": quotas, "etag": etag if isinstance(etag, str) else None,
                 "received_at": float(received) if isinstance(received, (int, float)) else 0.0}
+
+    @staticmethod
+    def _parse_quotas(data: dict, *, origin: str) -> list:
+        """The quotas of a feed answer or the cache; none from an MCP Gate older than 1.7. Refused as a whole when this
+        file cannot apply them exactly, like the access policy."""
+        version = data.get("quotas_version")
+        if version is None:
+            return []
+        if version != QUOTAS_VERSION:
+            raise PolicyUnavailable(f"{origin}: quotas version {version!r}, this file applies version "
+                                    f"{QUOTAS_VERSION}; update mcp_gate_hooks.py")
+        quotas = data.get("quotas")
+        if not isinstance(quotas, list) or not all(map(_is_quota, quotas)):
+            raise PolicyUnavailable(f"{origin}: malformed quotas")
+        return quotas
 
     @staticmethod
     def _parse_access(data: Any, *, origin: str) -> Optional[dict]:
@@ -732,7 +900,8 @@ class MCPGateToolPinning(Middleware):
         data = {"format": CACHE_FORMAT, "hash_version": HASH_VERSION, "issuer": self.verifier.center,
                 "audience": self.audience, "etag": policy["etag"], "received_at": policy["received_at"],
                 "approved": sorted(policy["approved"]), "pending": sorted(policy["pending"]),
-                "rejected": sorted(policy["rejected"]), "access": policy["access"]}
+                "rejected": sorted(policy["rejected"]), "access": policy["access"],
+                "quotas_version": QUOTAS_VERSION, "quotas": policy["quotas"]}
         directory = os.path.dirname(os.path.abspath(self.cache_file))
         fd, tmp = tempfile.mkstemp(prefix=".mcp_gate_policy.", suffix=".tmp", dir=directory)  # mode 600
         try:
@@ -823,8 +992,10 @@ class MCPGateScopeGate:
         challenge_includes_token_scopes: bool = False,
         max_body: int = STEP_UP_MAX_BODY,
         resource_metadata: Optional[str] = None,
+        audit: Optional["MCPGateToolAudit"] = None,
     ):
         self.app = app
+        self.audit = audit
         self.pinning = pinning
         self.server = server
         self.challenge_includes_token_scopes = challenge_includes_token_scopes
@@ -858,6 +1029,9 @@ class MCPGateScopeGate:
         if refusal is None:
             await self.app(scope, _replay(messages, receive), send)
             return
+        if self.audit is not None:
+            for _, name in refusal[0]:
+                self.audit.record(claims, name, "denied", "missing_scope")
         await self._challenge(send, claims, *refusal)
 
     def _has_required_scopes(self, claims: Mapping[str, Any]) -> bool:
@@ -951,6 +1125,279 @@ class MCPGateScopeGate:
             (b"www-authenticate", challenge.encode("ascii")),
         ]})
         await send({"type": "http.response.body", "body": body})
+
+
+# ====================================================================== tool call reports (#41)
+CALLS_PER_REPORT = 500      # MCP Gate's limit per report
+OLD_MCP_GATE_RETRY = 300.0  # seconds between attempts while MCP Gate has no /oauth/calls (older than 1.7)
+_OUTCOME = "_mcp_gate_outcome"
+
+
+def _refused(message: str, outcome: str, reason: Optional[str] = None) -> ToolError:
+    """The ToolError a refused call gets, carrying what MCPGateToolAudit records. The caller sees only the message."""
+    error = ToolError(message)
+    setattr(error, _OUTCOME, (outcome, reason))
+    return error
+
+
+def _call_outcome(error: BaseException) -> tuple:
+    """(outcome, reason) of a call that raised. The reason is a class name, never the message, which may quote data."""
+    marked = getattr(error, _OUTCOME, None)
+    if marked is not None:
+        return marked
+    if isinstance(error, asyncio.CancelledError):
+        return "cancelled", None
+    if isinstance(error, NotFoundError):
+        return "not_found", None
+    if isinstance(error, ValidationError):
+        return "invalid_arguments", None
+    cause = error.__cause__ or error
+    while type(cause).__name__.startswith("_") and cause.__cause__ is not None:
+        cause = cause.__cause__  # FastMCP wraps some of a tool's exceptions in a private class
+    return "error", type(cause).__name__
+
+
+class MCPGateToolAudit(Middleware):
+    """Report every tool call to MCP Gate: tool, caller's token id, outcome, a reason code, start time, duration.
+
+    Put it FIRST in the middleware list, so it also sees the calls MCPGateToolPinning refuses, and give it to
+    MCPGateScopeGate (``audit=``), which answers step-up challenges before any middleware runs::
+
+        audit = MCPGateToolAudit(verifier)
+        mcp = FastMCP(..., middleware=[audit, pinning])
+        Middleware(MCPGateScopeGate, pinning=pinning, server=mcp, audit=audit)
+
+    Arguments, results and error messages are never recorded. Calls are sent in the background every
+    ``flush_interval`` seconds with the verifier's resource-server client, so a tool call never waits for MCP Gate.
+
+    While MCP Gate cannot be reached, up to ``queue_size`` calls wait in memory; beyond that the oldest are dropped
+    and MCP Gate is told how many. Set ``spool_file`` to also keep the waiting calls in a file (mode 600), so they
+    survive a restart; each server process needs its own file. Call ``await audit.close()`` when the server shuts
+    down to send what is left.
+
+    An MCP Gate older than 1.7 has no endpoint for this: that is logged once, and tried again every few minutes.
+    """
+
+    def __init__(
+        self,
+        verifier: "MCPGateVerifier",
+        *,
+        flush_interval: float = 10.0,
+        queue_size: int = 10_000,
+        spool_file: Optional[str] = None,
+    ):
+        self.verifier = verifier
+        self.flush_interval = flush_interval
+        self.queue_size = queue_size
+        self.spool_file = spool_file
+        self.dropped = 0                            # discarded, not reported to MCP Gate yet
+        self._queue: deque = deque()                # calls waiting to be sent, oldest first
+        self._sending: list = []                    # the batch taken from the queue, until MCP Gate has it
+        self._counted: dict = {}                    # call_id -> _CountedCall, for calls that used a daily quota
+        self._task: Optional[asyncio.Task] = None
+        self._lock = asyncio.Lock()                 # one flush at a time
+        self._old_mcp_gate = False
+        self._spool = None
+        self._spool_lines = 0
+        if spool_file:
+            self._open_spool()
+
+    # ------------------------------------------------------------------ middleware hooks
+    async def on_request(self, context, call_next):
+        self._ensure_running()  # any request starts the sender: calls left by the previous run may be waiting
+        return await call_next(context)
+
+    async def on_call_tool(self, context, call_next):
+        started, clock = time.time(), time.perf_counter()
+        outcome, reason = "ok", None
+        counted = _CountedCall()
+        current = _current_call.set(counted)
+        try:
+            result = await call_next(context)
+            if getattr(result, "is_error", False):
+                outcome = "error"
+            return result
+        except BaseException as e:
+            outcome, reason = _call_outcome(e)
+            raise
+        finally:
+            _current_call.reset(current)
+            self.record(MCPGateToolPinning._token_claims(), context.message.name, outcome, reason, started_at=started,
+                        duration_ms=round((time.perf_counter() - clock) * 1000), counted=counted)
+
+    def record(self, claims: Optional[Mapping[str, Any]], tool: str, outcome: str, reason: Optional[str] = None, *,
+               started_at: Optional[float] = None, duration_ms: int = 0,
+               counted: Optional[_CountedCall] = None) -> None:
+        """Queue one call. A call without an MCP Gate token has no caller to record and is left out."""
+        jti = (claims or {}).get("jti")
+        if not jti or claims.get(PROBE_CLAIM) is True:
+            return
+        call = {"call_id": uuid.uuid4().hex, "jti": jti, "tool": tool[:128], "outcome": outcome,
+                "started_at": round(time.time() if started_at is None else started_at, 3), "duration_ms": duration_ms}
+        if reason:
+            call["reason"] = reason[:64]
+        if counted is not None and counted.counts:
+            self._counted[call["call_id"]] = counted
+        self._queue.append(call)
+        self._write_spool(call)
+        self._trim()
+        self._ensure_running()
+
+    def _trim(self) -> None:
+        gone = []
+        while len(self._queue) > self.queue_size:
+            gone.append(self._queue.popleft()["call_id"])
+        if gone:
+            self._settle(gone, "lost")
+            if not self.dropped:
+                logger.warning("MCP Gate tool audit: more than %d calls are waiting; dropping the oldest",
+                               self.queue_size)
+            self.dropped += len(gone)
+            self._write_spool({"gone": gone, "dropped": self.dropped})
+
+    def _settle(self, call_ids, state: str) -> None:
+        for call_id in call_ids:
+            counted = self._counted.pop(call_id, None)
+            if counted is not None:
+                counted.state = state
+
+    # ------------------------------------------------------------------ sending
+    def _ensure_running(self) -> None:
+        if self._task is None or self._task.done():
+            try:
+                self._task = asyncio.get_running_loop().create_task(self._run())
+            except RuntimeError:
+                pass  # no loop yet; the next request starts it
+
+    async def _run(self) -> None:
+        while True:
+            await asyncio.sleep(OLD_MCP_GATE_RETRY if self._old_mcp_gate else self.flush_interval)
+            try:
+                await self.flush()
+            except Exception as e:  # keep the loop alive; the calls are still queued
+                logger.warning("MCP Gate tool call report failed, %d call(s) waiting: %s", len(self._queue), e)
+
+    async def flush(self) -> None:
+        """Send everything that is waiting. Raises when MCP Gate cannot take it; nothing is lost then."""
+        async with self._lock:
+            while self._queue or self.dropped:
+                batch = [self._queue.popleft() for _ in range(min(CALLS_PER_REPORT, len(self._queue)))]
+                self._sending = batch
+                delivered = False
+                try:
+                    delivered = await self._send(batch, self.dropped)
+                finally:
+                    self._sending = []
+                    if not delivered:  # also when cancelled: sending a call twice is safe, MCP Gate knows its call_id
+                        self._queue.extendleft(reversed(batch))
+                        self._trim()
+                if not delivered:
+                    return
+                if self._queue:
+                    self._write_spool({"gone": [call["call_id"] for call in batch], "dropped": self.dropped})
+                elif self._spool is not None:
+                    self._rewrite_spool()
+
+    async def _send(self, batch: list, dropped: int) -> bool:
+        """True when MCP Gate has the batch (or will never take it), False to keep it for later."""
+        try:
+            answer = await self.verifier._post("/oauth/calls", {"calls": json.dumps(batch), "dropped": str(dropped)})
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (404, 405):
+                if not self._old_mcp_gate:
+                    self._old_mcp_gate = True
+                    logger.warning("MCP Gate at %s does not take tool call reports (older than 1.7)",
+                                   self.verifier.center)
+                return False
+            if e.response.status_code not in (400, 413):
+                raise
+            # The report itself is wrong: sending it again would block every later call behind it
+            logger.error("MCP Gate refused a report of %d tool call(s), dropping it: %s", len(batch),
+                         e.response.text[:300])
+            self._settle([call["call_id"] for call in batch], "lost")
+            self.dropped = self.dropped + len(batch) if batch else 0
+            return True
+        self._old_mcp_gate = False
+        self.dropped -= dropped
+        self._settle(answer.get("unknown") or [], "lost")
+        self._settle([call["call_id"] for call in batch], "reported")
+        if answer.get("unknown"):
+            logger.warning("MCP Gate does not know the token of %d reported tool call(s)", len(answer["unknown"]))
+        return True
+
+    async def close(self) -> None:
+        """Stop the background task and send what is waiting (once; with a spool file the rest is kept)."""
+        if self._task:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+        try:
+            await self.flush()
+        except Exception as e:
+            logger.warning("MCP Gate tool call report failed at shutdown, %d call(s) not sent: %s",
+                           len(self._queue), e)
+        if self._spool is not None:
+            self._spool.close()
+            self._spool = None
+
+    # ------------------------------------------------------------------ the spool file
+    # A journal of JSON lines: a call when it is queued; {"gone": [call_id], "dropped": n} when calls were delivered
+    # or discarded, with the number of discarded calls MCP Gate has not been told about.
+    def _open_spool(self) -> None:
+        calls = {}
+        try:
+            with open(self.spool_file, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        entry = json.loads(line)
+                        if "gone" in entry:
+                            for call_id in entry["gone"]:
+                                calls.pop(call_id, None)
+                            self.dropped = int(entry["dropped"])
+                        else:
+                            calls[entry["call_id"]] = entry
+                    except (ValueError, KeyError, TypeError):
+                        continue  # a line cut short by a crash
+        except FileNotFoundError:
+            pass
+        except (OSError, UnicodeDecodeError) as e:
+            logger.warning("MCP Gate tool audit: cannot read %s: %s", self.spool_file, e)
+        self._queue.extend(calls.values())
+        self._rewrite_spool()
+        self._trim()
+
+    def _rewrite_spool(self) -> None:
+        """Start the file again with only what is still waiting."""
+        try:
+            if self._spool is not None:
+                self._spool.close()
+                self._spool = None
+            folder = os.path.dirname(os.path.abspath(self.spool_file))
+            fd, temporary = tempfile.mkstemp(dir=folder, prefix=".mcp_gate_calls-")  # mode 600
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"gone": [], "dropped": self.dropped}) + "\n")
+                f.writelines(json.dumps(call) + "\n" for call in (*self._sending, *self._queue))
+            os.replace(temporary, self.spool_file)
+            self._spool = open(self.spool_file, "a", encoding="utf-8", buffering=1)
+            self._spool_lines = len(self._sending) + len(self._queue) + 1
+        except OSError as e:
+            self._spool_failed(e)
+
+    def _write_spool(self, entry: dict) -> None:
+        if self._spool is None:
+            return
+        try:
+            self._spool.write(json.dumps(entry) + "\n")
+            self._spool_lines += 1
+        except OSError as e:
+            self._spool_failed(e)
+            return
+        if self._spool_lines > 2 * (self.queue_size + CALLS_PER_REPORT):  # mostly history: it must not grow for ever
+            self._rewrite_spool()
+
+    def _spool_failed(self, error: OSError) -> None:
+        self._spool = None
+        logger.error("MCP Gate tool audit: cannot write %s (%s); waiting calls are kept in memory only",
+                     self.spool_file, error)
 
 
 def _replay(messages: list, receive):
