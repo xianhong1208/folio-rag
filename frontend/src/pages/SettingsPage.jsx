@@ -14,7 +14,7 @@ import PipelineStrip from '../components/settings/PipelineStrip'
 import EffectDemo from '../components/settings/EffectDemo'
 import InfoTip from '../components/settings/InfoTip'
 import ModelCard from '../components/settings/ModelCard'
-import { MODEL_CARDS, cardStatus, cardModel, cardWhere, keyShort, cardOfAnchor } from '../lib/model-cards'
+import { MODEL_CARDS, cardStatus, testedStatus, cardModel, cardWhere, keyShort, cardOfAnchor } from '../lib/model-cards'
 import { useReducedMotion } from '../components/settings/motion'
 
 const ICON = { layers: Layers, spark: Sparkles, list: List, sort: ArrowDownUp, mic: Mic, sliders: SlidersHorizontal, scan: ScanText }
@@ -151,6 +151,7 @@ export default function SettingsPage() {
       const r = await api('PUT', '/api/admin/settings', { settings: patch })
       setDirty({})
       setReview(false)
+      setProbe({}) // a Test result was for the settings before this apply
       await loadSettings()
       const warns = (r.data && r.data.warnings) || []
       // A cleared key matters more than any other note: show it first.
@@ -205,14 +206,15 @@ export default function SettingsPage() {
     const paths = fieldsOn('models', c.sec).filter((p) => p in state)
     if (!paths.length) return null
     const status = cardStatus(c.sec, valOf)
-    const inherits = c.sec === 'rag.contextual_llm' && status !== 'ready'
+    const inherits = c.sec === 'rag.contextual_llm' && status !== 'set'
+    const pending = changes.some((ch) => ch.section === c.sec && ch.tab === 'models')
     const keyEntry = state[c.key]
     const keyInfo = inherits && !keyEntry?.is_set ? { cls: 'mute', text: 'LLM key' } : keyShort(keyEntry)
     const toggle = () => setOpenCards((o) => { const n = new Set(o); if (n.has(c.sec)) n.delete(c.sec); else n.add(c.sec); return n })
     return (
       <ModelCard key={c.sec} id={sectionAnchor(c.sec)} title={c.title} desc={meta.desc} more={meta.more} warn={meta.warn}
-        status={status} model={cardModel(c.sec, valOf)} where={cardWhere(c.sec, valOf)} keyInfo={keyInfo}
-        pending={changes.some((ch) => ch.section === c.sec && ch.tab === 'models')} open={openCards.has(c.sec)} onToggle={toggle}
+        status={testedStatus(status, probe[c.sec], pending)} model={cardModel(c.sec, valOf)} where={cardWhere(c.sec, valOf)} keyInfo={keyInfo}
+        pending={pending} open={openCards.has(c.sec)} onToggle={toggle}
         onTest={meta.probe ? () => testConn(c.sec) : null} probe={probe[c.sec]} readOnly={readOnly}>
         {paths.map((p) => (
           <Field key={p} path={p} f={FIELDS[p]} value={valOf(p)} entry={state[p]} onChange={onChange} disabled={readOnly} pending={pendingPaths.has(p)} get={valOf} reduced={reduced} />

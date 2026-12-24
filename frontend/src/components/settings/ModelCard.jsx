@@ -1,6 +1,6 @@
 import InfoTip from './InfoTip'
 
-const STATUS_CLS = { ready: 'ok', 'not set': 'mute', 'inherits LLM': 'run', off: 'mute' }
+const STATUS_CLS = { set: 'run', 'not set': 'mute', 'inherits LLM': 'run', off: 'mute', reachable: 'ok', unreachable: 'bad' }
 
 // One model on the Models tab: a summary that is always shown, and the model's fields inside the
 // card when it is open. A card with pending changes stays open.

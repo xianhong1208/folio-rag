@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { MODEL_CARDS, cardStatus, cardModel, cardWhere, keyShort, cardOfAnchor } from './model-cards'
+import { MODEL_CARDS, cardStatus, testedStatus, cardModel, cardWhere, keyShort, cardOfAnchor } from './model-cards'
 import { fieldsOn } from './settings-changes'
 
 const saved = {
@@ -20,18 +20,31 @@ describe('model cards', () => {
       expect(paths, c.sec).toContain(c.key)
     }
   })
-  it('SET-CARD-002 status word: ready / not set / inherits LLM / off, following pending values', () => {
+  it('SET-CARD-002 status word: set / not set / inherits LLM / off, following pending values', () => {
     const get = values()
-    expect(MODEL_CARDS.map((c) => cardStatus(c.sec, get))).toEqual(['ready', 'ready', 'inherits LLM', 'ready', 'ready', 'ready'])
+    expect(MODEL_CARDS.map((c) => cardStatus(c.sec, get))).toEqual(['set', 'set', 'inherits LLM', 'set', 'set', 'set'])
     expect(cardStatus('rag.embedding', values({ 'rag.embedding.model': '' }))).toBe('not set')
     expect(cardStatus('rag.rerank', values({ 'rag.rerank.enabled': false }))).toBe('off')
     expect(cardStatus('rag.rerank', values({ 'rag.rerank.model': ' ' }))).toBe('not set')
     expect(cardStatus('rag.asr', values({ 'rag.asr.enabled': false }))).toBe('off')
     expect(cardStatus('rag.asr', values({ 'rag.asr.base_url': '' }))).toBe('not set')
     expect(cardStatus('rag.contextual_llm', values({ 'rag.contextual_retrieval.enabled': false }))).toBe('off')
-    expect(cardStatus('rag.contextual_llm', values({ 'rag.contextual_llm.model': 'small' }))).toBe('ready')
+    expect(cardStatus('rag.contextual_llm', values({ 'rag.contextual_llm.model': 'small' }))).toBe('set')
     // a vision model needs an endpoint too (src/config/roles.py vision_model)
     expect(cardStatus('rag.parsing', values({ 'rag.parsing.vision.base_url': null }))).toBe('not set')
+  })
+  it('SET-CARD-008 a filled-in card never says ready or reachable before Test (#103)', () => {
+    for (const c of MODEL_CARDS) expect(['ready', 'reachable']).not.toContain(cardStatus(c.sec, values()))
+  })
+  it('SET-CARD-009 after Test the card says what the call found; edits, a running test and off/not set keep the word', () => {
+    expect(testedStatus('set', { cls: 'ok', text: '✓ ok' }, false)).toBe('reachable')
+    expect(testedStatus('set', { cls: 'bad', text: '✗ 404' }, false)).toBe('unreachable')
+    expect(testedStatus('inherits LLM', { cls: 'bad', text: '✗' }, false)).toBe('unreachable')
+    expect(testedStatus('set', { cls: '', text: 'Testing…' }, false)).toBe('set')
+    expect(testedStatus('set', { cls: 'ok', text: '✓' }, true)).toBe('set')
+    expect(testedStatus('set', undefined, false)).toBe('set')
+    expect(testedStatus('off', { cls: 'ok', text: '✓' }, false)).toBe('off')
+    expect(testedStatus('not set', { cls: 'bad', text: '✗' }, false)).toBe('not set')
   })
   it('SET-CARD-003 the full model name; the contextual-prefix LLM names the LLM it inherits', () => {
     expect(cardModel('rag.embedding', values())).toEqual({ text: 'intfloat/multilingual-e5-large', inherited: false })
