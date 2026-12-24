@@ -1,4 +1,4 @@
-# Vendored from MCP Gate (github.com/xianhong1208/MCP_Gate) examples/mcp_gate_hooks.py at dev e849cb3 (1.7),
+# Vendored from MCP Gate (github.com/xianhong1208/MCP_Gate) examples/mcp_gate_hooks.py at tag v1.7.2 (bba3657),
 # unchanged below this header. Update it by copying the file again; tests/test_mcp_gate_tool_policy.py
 # checks it against MCP Gate's golden vectors (tests/fixtures/mcp_gate/). Folio uses MCPGateToolPinning,
 # MCPGateScopeGate and MCPGateToolAudit through src/fastmcp_tools/tool_policy.py; MCPGateVerifier is unused
@@ -392,6 +392,26 @@ try:  # which version of a versioned tool a call asks for (FastMCP's own helper;
 except ImportError:  # pragma: no cover - depends on the FastMCP release
     _requested_version = None
 
+try:  # inlines $ref in tools/list unless the server says dereference_schemas=False
+    from fastmcp.server.middleware.dereference import DereferenceRefsMiddleware
+except ImportError:  # pragma: no cover - depends on the FastMCP release
+    DereferenceRefsMiddleware = None
+
+
+async def _as_listed(server: Any, tool: Any, context: Any = None) -> Any:
+    """The tool with its schemas as the server's tools/list sends them, which is the form MCP Gate approves. FastMCP
+    inlines $ref there, in a middleware that can run before or after this one and never runs for a call."""
+    if DereferenceRefsMiddleware is None:
+        return tool
+
+    async def registered(_context):
+        return [tool]
+
+    for middleware in getattr(server, "middleware", ()):
+        if isinstance(middleware, DereferenceRefsMiddleware):
+            return (await middleware.on_list_tools(context, registered))[0]
+    return tool
+
 
 def _same_audience(a: Any, b: Any) -> bool:
     """Audiences compared the way MCP Gate stores them: scheme and host case-insensitive, no trailing slash."""
@@ -675,14 +695,15 @@ class MCPGateToolPinning(Middleware):
         tools = await call_next(context)
         await self._ensure_started()
         claims = self._token_claims()
+        server = context.fastmcp_context.fastmcp if context.fastmcp_context is not None else None
         if self._is_mcp_gate_probe(claims):
             for tool in tools:
-                self._note(tool)
+                self._note(await _as_listed(server, tool, context))
             return tools
         self._log_closed()
         visible = []
         for tool in tools:
-            digest = self._note(tool)
+            digest = self._note(await _as_listed(server, tool, context))
             if digest is not None and self.is_allowed(digest) and \
                     self.access(tool.name, claims)["decision"] != ACCESS_HIDDEN:
                 visible.append(tool)
@@ -705,7 +726,7 @@ class MCPGateToolPinning(Middleware):
         tool = await fastmcp_context.fastmcp.get_tool(name, version=version)
         if tool is None:
             raise _refused(NOT_AVAILABLE.format(name=name), "not_found")
-        digest = self._note(tool)
+        digest = self._note(await _as_listed(fastmcp_context.fastmcp, tool, context))
         if digest is None or not self.is_allowed(digest):
             logger.warning("Refused a call to tool %r: its definition (%s) is not approved in MCP Gate (%s)",
                            name, (digest or "unhashable")[:12], self.state)
@@ -1098,7 +1119,7 @@ class MCPGateScopeGate:
             return None
         if tool is None:
             return None
-        digest = pinning._note(tool)
+        digest = pinning._note(await _as_listed(self.server, tool))
         if digest is None or not pinning.is_allowed(digest):
             return None
         return pinning.access(params["name"], claims)
