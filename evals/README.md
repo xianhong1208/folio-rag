@@ -87,6 +87,26 @@ What the harness measures, per question type and question language:
   ratio, p50/p95 latency; run-to-run variance over `--runs`.
 - gold reachability: evidence spans the indexed chunks no longer contain (parser loss).
 
+## Figures (#18)
+
+`evals/rag/figures/documents/` holds 9 small public documents (3 text-layer PDFs, 3 DOCX, 3 PPTX)
+built by `scripts/eval_build_figures.py` from made-up data: charts, diagrams, a table image and a
+drawn scene, each with a small logo that must be skipped. `evals/rag/figures/figure_qa.yaml` has
+26 questions whose answers appear only inside an image (en and zh-TW). A question counts as
+answered when a passage of the right file contains all of its `terms`.
+
+```bash
+# rebuild the documents (needs LibreOffice; matplotlib etc. only for this script)
+uv run --no-project --with matplotlib --with python-docx --with python-pptx \
+    python scripts/eval_build_figures.py
+# score a running server: index into a folder per configuration, 3 runs
+.venv/bin/python scripts/eval_figures.py --server http://127.0.0.1:<port> --token-file <json> \
+    --folder figs_on --runs 3 --out figs_on.json
+```
+
+Without figure descriptions recall is about 0 by construction; the set measures whether a figure
+is described well enough to be found.
+
 ## Page reading: the vision model (`scripts/eval_ocr.py`)
 
 How well the model behind `rag.parsing.vision` reads PDF pages. Every page of the two public

@@ -50,11 +50,18 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 from src.log import get_api_logger
 from src.domain.rag import pdf_pages
 from src.domain.rag.usage_budget import BUDGET
+from src.domain.rag.vision_calls import (  # noqa: F401  (MAX_IMAGE_SIDE: tests)
+    FATAL_STATUS as _FATAL_STATUS,
+    MAX_IMAGE_SIDE,
+    global_slots as _global_slots,
+    is_transport_error as _is_transport_error,
+    png as _png,
+)
 from src.utils.http_retry import RETRYABLE_STATUS, RetryPolicy, compute_delay
 from src.utils.tls import is_certificate_error
 
@@ -71,8 +78,6 @@ _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.S)
 _CJK_RE = re.compile(r"[぀-ヿ㐀-鿿가-힯＀-￯]")
-_FATAL_STATUS = {401, 403, 404}
-MAX_IMAGE_SIDE = 2048
 
 DEFAULT_PROMPT = """\
 You transcribe ONE page of a document into GitHub-flavoured Markdown.
@@ -84,7 +89,11 @@ You transcribe ONE page of a document into GitHub-flavoured Markdown.
 - Tables become Markdown tables. When a table continues from the previous page, do not
   repeat its header row.
 - Lists stay lists, keeping their numbering.
-- A figure, chart or photo becomes one short bracketed line, e.g. [Figure: revenue by year].
+- A figure, chart, diagram or photo becomes one paragraph of the form
+  [Figure: <description>] where the description is 1 to 3 sentences in the page's language:
+  what it is and its title; for a chart its axis labels, legend entries and the numbers it
+  shows; for a diagram its parts and how they connect. Copy numbers and labels exactly.
+  Text written in the figure is part of this description, not transcribed separately.
 - Leave out running headers, running footers and page numbers.
 - If the page starts by continuing a paragraph, list or table from the previous page,
   make the first line of your output exactly <<<CONTINUE>>>.
@@ -118,16 +127,6 @@ class ParseReport:
 
 
 # ---------------------------------------------------------------- page sources
-
-def _png(img) -> bytes:
-    if max(img.size) > MAX_IMAGE_SIDE:
-        img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
-    if img.mode not in ("RGB", "L"):
-        img = img.convert("RGB")
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
-
 
 class _PageSource:
     """Lazily renders page N (1-based) of a PDF or an image file to PNG bytes."""
@@ -298,19 +297,6 @@ def assign_page_provenance(doc: Any) -> int:
 
 
 # ---------------------------------------------------------------- the parser
-
-_slots_lock = threading.Lock()
-_slots: Dict[int, threading.BoundedSemaphore] = {}
-
-
-def _global_slots(n: int) -> threading.BoundedSemaphore:
-    """Process-wide limit on vision requests in flight (shared by all files)."""
-    with _slots_lock:
-        if n not in _slots:
-            _slots.clear()  # a changed setting replaces the limiter for new requests
-            _slots[n] = threading.BoundedSemaphore(n)
-        return _slots[n]
-
 
 _md_converter = None
 _md_lock = threading.Lock()
@@ -550,13 +536,6 @@ class CloudDocumentParser:
                            f"transcribed and marked in the text: {failed}")
         return stitch_pages(results), ParseReport(pages=total, failed_pages=failed,
                                                    seconds=time.time() - t0)
-
-
-def _is_transport_error(exc: BaseException) -> bool:
-    import httpx
-    import openai  # core dependency (llm_client)
-    return isinstance(exc, (openai.APIConnectionError, openai.APITimeoutError,
-                            httpx.TimeoutException, httpx.TransportError))
 
 
 def uses_vision(rag_config, file_name: str) -> bool:

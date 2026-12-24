@@ -101,7 +101,8 @@ class TestDocumentLoaderParseWarning:
 
 
 _VISION = SimpleNamespace(provider="openai-compatible", model="vlm", azure_deployment=None,
-                          base_url="http://v/v1", api_key=None, configured=lambda: True)
+                          base_url="http://v/v1", api_key=None, configured=lambda: True,
+                          max_retries=1)
 
 
 def _live(pdf="auto", vision=None):
@@ -128,7 +129,9 @@ class TestPageParserSelection:
 
     def test_text_mode_keeps_pdfs_off_the_model_but_images_still_use_it(self, monkeypatch):
         from src.domain.rag import pdf_text_layer
-        assert self._pick(monkeypatch, "a.pdf", pdf="text", vision=_VISION) is pdf_text_layer.parse
+        parser = self._pick(monkeypatch, "a.pdf", pdf="text", vision=_VISION)
+        # the text layer, with the vision model describing the PDF's figures (#18)
+        assert parser.func is pdf_text_layer.parse and parser.keywords["figures"] is not None
         assert self._pick(monkeypatch, "b.jpg", pdf="text", vision=_VISION) == "VISION"
 
     def test_image_without_vision_fails_with_what_to_set(self, monkeypatch):

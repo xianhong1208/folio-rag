@@ -493,6 +493,7 @@ class TestValueConstraints:
         ("rag.parsing.on_page_failure", "skip"),
         ("rag.parsing.max_concurrency", 0),
         ("rag.parsing.max_pages_per_file", -1),
+        ("rag.parsing.max_figures_per_file", -1),
         ("rag.asr.segment_seconds", 10),
         ("rag.llm.max_retries", 11),
         ("rag.contextual_retrieval.max_calls_per_file", -1),
@@ -564,6 +565,7 @@ class TestValueConstraints:
         ("rag.parsing.max_concurrency", 8),
         ("rag.parsing.max_pages_per_file", 0),
         ("rag.parsing.max_pages_per_day", 5000),
+        ("rag.parsing.max_figures_per_file", 0),
         ("rag.parsing.on_page_failure", "fail"),
     ])
     def test_valid_values_accepted(self, path, value):

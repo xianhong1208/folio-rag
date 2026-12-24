@@ -154,6 +154,7 @@ rag:
     max_concurrency: 4      # page requests in flight, process-wide
     max_pages_per_file: 500
     max_pages_per_day: 5000
+    max_figures_per_file: 50  # embedded images described per file; each also counts as a page
     on_page_failure: mark   # mark = keep the file, mark the page | fail
 
   asr:

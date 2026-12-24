@@ -74,7 +74,8 @@ read through OpenAI-compatible APIs).
   passage with snippets ([search across folders](docs/api.md#search-across-folders)).
 - **Many formats.** PDF, Office (including legacy and RTF), OpenDocument, HTML and MHTML, Markdown,
   EPUB, email, scanned PDFs and images (read by a vision model such as Qwen3-VL, tables kept as
-  tables; without one, PDFs are read from their text layer), and audio (transcribed by an
+  tables, figures described in words so they can be found; without one, PDFs are read from their
+  text layer), and audio (transcribed by an
   OpenAI-compatible endpoint, with Simplified Chinese turned into Traditional).
 - **Measured, not guessed.** A public 205-question golden set and an evaluation harness; the
   console scores your own folders on Recall@k, MRR and nDCG@k.

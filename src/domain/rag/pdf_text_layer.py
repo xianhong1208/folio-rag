@@ -7,6 +7,11 @@ one document, with the page number on every paragraph, to the same chunker as th
 path (docling_loader.chunk_docling_document), so chunk records carry ``page_no`` for
 citations either way.
 
+Figures (#18): with a vision model configured (here only when ``rag.parsing.pdf: text``
+sends PDFs to the text layer), each embedded image that is not small is described by it
+(figures.py) and added at the end of its page as a ``[Figure: ...]`` paragraph. Images on a
+page without a text layer are not described: such a page is a scan, not a figure.
+
 What it cannot do, by design (Tony, 2026-11-18: a vision model is the answer for these):
 
 - A table becomes plain text, row by row.
@@ -51,6 +56,7 @@ CELL_GAP = 1.5
 # a picture, so the marker is added after the text that was found.
 LARGE_IMAGE_AREA = 0.5
 LARGE_IMAGE_MAX_CHARS = 200
+LARGE_IMAGE_REASON = "most of this page is an image, which was not read"
 
 _SENTENCE_END = tuple("。！？；：.!?;:")
 _CJK_RE = re.compile(r"[぀-ヿ㐀-鿿가-힯＀-￯]")
@@ -102,6 +108,10 @@ class PageText:
     page_no: int
     paragraphs: List[str] = field(default_factory=list)
     marker: Optional[str] = None  # set when (part of) the page could not be read
+    # Embedded images: (index, (width px, height px), share of the page) — filled when
+    # figures are described; ``figures`` holds their [Figure: ...] paragraphs.
+    images: List[tuple] = field(default_factory=list)
+    figures: List[str] = field(default_factory=list)
 
     @property
     def has_text(self) -> bool:
@@ -213,13 +223,77 @@ def _image_coverage(page) -> Tuple[bool, float]:
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=4):
             found = True
             try:
-                left, bottom, right, top = obj.get_pos()
+                left, bottom, right, top = obj.get_bounds()
                 largest = max(largest, abs((right - left) * (top - bottom)) / area)
             except Exception:  # noqa: BLE001
                 largest = max(largest, 0.0)
     except Exception:  # noqa: BLE001 - treat an unreadable object tree as "no image"
         return found, largest
     return found, min(largest, 1.0)
+
+
+def _page_images(page) -> List[tuple]:
+    """(index, (width px, height px), share of the page area) of each image object."""
+    import pypdfium2.raw as pdfium_c
+
+    w, h = page.get_size()
+    area = max(w * h, 1.0)
+    out = []
+    try:
+        objs = list(page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=4))
+    except Exception:  # noqa: BLE001 - an unreadable object tree has no figures
+        return out
+    for i, obj in enumerate(objs):
+        try:
+            px = tuple(int(v) for v in obj.get_px_size())
+            left, bottom, right, top = obj.get_bounds()
+            out.append((i, px, min(abs((right - left) * (top - bottom)) / area, 1.0)))
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def _load_image(file_path: str, page_no: int, index: int):
+    """Image object ``index`` of page ``page_no`` as a PIL image (masks applied)."""
+    import pypdfium2.raw as pdfium_c
+    from src.domain.rag import pdf_pages
+
+    with pdf_pages._PDFIUM_LOCK:
+        doc = pdf_pages._open(file_path)
+        try:
+            page = doc[page_no - 1]
+            try:
+                obj = list(page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=4))[index]
+                try:
+                    bitmap = obj.get_bitmap(render=True)
+                except Exception:  # noqa: BLE001 - some images only decode unrendered
+                    bitmap = obj.get_bitmap(render=False)
+                return bitmap.to_pil().copy()
+            finally:
+                page.close()
+        finally:
+            doc.close()
+
+
+def describe_figures(pages: List[PageText], file_path: str, file_name: str, describer,
+                     warnings: Optional[dict] = None,
+                     progress_cb: Optional[Callable] = None) -> None:
+    """Describe the images of pages that have text (figures.py) and add each description at
+    the end of its page. A page whose large image is now described loses its marker."""
+    from src.domain.rag.figures import add_note, figure_text
+
+    images = [((p, i), px, share, (lambda no=p.page_no, i=i: _load_image(file_path, no, i)))
+              for p in pages if p.has_text for i, px, share in p.images]
+    figs, stats = describer.admit(images)
+    text = "\n".join(t for p in pages for t in p.paragraphs)
+    describer.describe(figs, stats, file_name, document_text=text, progress_cb=progress_cb)
+    for fig in figs:
+        if fig.description:
+            page = fig.key[0]
+            page.figures.append(figure_text(fig.description))
+            if page.marker == page_marker(page.page_no, LARGE_IMAGE_REASON):
+                page.marker = None
+    add_note(warnings, stats.note())
 
 
 def classify_page(page_no: int, text: str, paragraphs: List[str], has_image: bool,
@@ -236,14 +310,15 @@ def classify_page(page_no: int, text: str, paragraphs: List[str], has_image: boo
         return result  # a blank page contributes nothing
     result.paragraphs = paragraphs
     if image_share >= LARGE_IMAGE_AREA and chars < LARGE_IMAGE_MAX_CHARS:
-        result.marker = page_marker(page_no, "most of this page is an image, which was not read")
+        result.marker = page_marker(page_no, LARGE_IMAGE_REASON)
     return result
 
 
 def read_pages(file_path: str, file_name: str,
                progress_cb: Optional[Callable[[str, Optional[int], Optional[int]], None]] = None,
-               ) -> List[PageText]:
-    """Every page's text (in order), one PDFium lock hold per page."""
+               with_images: bool = False) -> List[PageText]:
+    """Every page's text (in order), one PDFium lock hold per page; with ``with_images`` each
+    page also lists its image objects (PageText.images)."""
     from src.domain.rag import pdf_pages
 
     try:
@@ -267,12 +342,14 @@ def read_pages(file_path: str, file_name: str,
                     finally:
                         textpage.close()
                     has_image, share = _image_coverage(page)
+                    images = _page_images(page) if with_images and has_image else []
                 finally:
                     page.close()
             finally:
                 doc.close()
         text = "\n".join(ln.text for ln in lines)
         pages.append(classify_page(no, text, lines_to_paragraphs(lines), has_image, share))
+        pages[-1].images = images
         if progress_cb is not None:
             try:
                 progress_cb("loading", no, total)
@@ -292,7 +369,7 @@ def build_document(pages: List[PageText], file_name: str) -> Any:
         if not (p.paragraphs or p.marker):
             continue
         doc.add_page(page_no=p.page_no, size=Size(width=1, height=1))
-        for text in p.paragraphs + ([p.marker] if p.marker else []):
+        for text in p.paragraphs + p.figures + ([p.marker] if p.marker else []):
             doc.add_text(label=DocItemLabel.TEXT, text=text, prov=ProvenanceItem(
                 page_no=p.page_no, bbox=BoundingBox(l=0, t=0, r=1, b=1), charspan=(0, len(text))))
     return doc
@@ -301,24 +378,32 @@ def build_document(pages: List[PageText], file_name: str) -> Any:
 def parse(file_path: str, file_name: str, *, max_tokens: int = 512, tokenizer: Optional[str] = None,
           progress_cb: Optional[Callable[[str, Optional[int], Optional[int]], None]] = None,
           table_max_tokens: Optional[int] = None, warnings: Optional[dict] = None,
-          ) -> Tuple[str, List[dict]]:
+          figures: Optional[Any] = None) -> Tuple[str, List[dict]]:
     """(full text, chunk records) from the text layer — the contract of cloud_parser.parse.
 
     Raises NoTextLayerError when no page has text; pages indexed only as a marker come back
-    as ``warnings["warning"]`` / ``warnings["missing_pages"]``.
+    as ``warnings["warning"]`` / ``warnings["missing_pages"]``. ``figures`` (a
+    figures.FigureDescriber) describes the pages' images; None skips them.
     """
-    pages = read_pages(file_path, file_name, progress_cb=progress_cb)
-    marked = [p.page_no for p in pages if p.marker]
+    pages = read_pages(file_path, file_name, progress_cb=progress_cb, with_images=figures is not None)
     if not any(p.has_text for p in pages):
         logger.warning(f"[TEXT_LAYER] {file_name}: no page has a usable text layer "
                        f"({len(pages)} page(s)); configure rag.parsing.vision to read it")
         raise NoTextLayerError(no_text_layer_message(file_name))
+    fig_note: dict = {}  # the figure note goes after the page-marker warning
+    if figures is not None:
+        describe_figures(pages, file_path, file_name, figures, warnings=fig_note,
+                         progress_cb=progress_cb)
+    marked = [p.page_no for p in pages if p.marker]
     if marked:
         logger.warning(f"[TEXT_LAYER] {file_name}: page(s) {marked} have no usable text layer and "
                        "are indexed as a marker; configure rag.parsing.vision to read them")
         if warnings is not None:
             warnings["warning"] = marker_warning(marked)
             warnings["missing_pages"] = marked
+    if warnings is not None:
+        from src.domain.rag.figures import add_note
+        add_note(warnings, fig_note.get("warning"))
     from src.domain.rag.docling_loader import chunk_docling_document
     doc = build_document(pages, file_name)
     full_text, records = chunk_docling_document(doc, file_name, max_tokens=max_tokens,

@@ -87,6 +87,7 @@ EDITABLE: Dict[str, str] = {
     "rag.parsing.max_concurrency": "live",
     "rag.parsing.max_pages_per_file": "live",
     "rag.parsing.max_pages_per_day": "live",
+    "rag.parsing.max_figures_per_file": "live",
     "rag.parsing.on_page_failure": "live",
     # Retrieval parameters (both REST and MCP queries read config at request time; ctx scalars synced via rebind)
     "rag.retrieval.default_top_k": "live",
@@ -156,6 +157,7 @@ _RANGES: Dict[str, Tuple[float, float]] = {
     "rag.parsing.max_concurrency": (1, 32),
     "rag.parsing.max_pages_per_file": (0, 1_000_000),
     "rag.parsing.max_pages_per_day": (0, 100_000_000),
+    "rag.parsing.max_figures_per_file": (0, 1_000_000),
 }
 _LLM_ROLES = ("contextual_llm",)
 _NULLABLE = {"rag.rerank.top_n", "rag.contextual_retrieval.reasoning_effort",

@@ -11,15 +11,18 @@ Paths:
    cloud_parser — the model transcribes every page; the pages are re-assembled into one
    document and chunked by the shared chunker.
 4. PDFs without one (or rag.parsing.pdf: text): pdf_text_layer — the PDF's own text layer,
-   a marker for each page without one; a PDF with no text at all fails. Images without a
+   a marker for each page without one; a PDF with no text at all fails. With a vision model
+   configured, the PDF's embedded figures are described by it (figures.py). Images without a
    vision model fail with what to set (uploads are refused before that).
 5. Other docling formats (Office, OpenDocument, HTML, Markdown, ...): docling_convert_once,
-   docling's model-free backends.
+   docling's model-free backends; their pictures are described by the vision model when one
+   is configured (figures.py).
 6. Fallback: SimpleDirectoryReader.
 """
 
 from __future__ import annotations
 
+import functools
 import shutil
 import tempfile
 from pathlib import Path
@@ -207,6 +210,7 @@ class DocumentLoader:
                 progress_cb=progress_cb,
                 report=report,
                 table_max_tokens=table_max_tokens,
+                figures=self._figure_describer(),
             )
             content = clean_text(full_text)
             if not content.strip():
@@ -281,6 +285,7 @@ class DocumentLoader:
         from src.config.config_manager import Config
         from src.config.roles import pdf_parsing
         from src.domain.rag import pdf_text_layer
+        from src.domain.rag.figures import FigureDescriber
         from src.domain.rag.cloud_parser import (
             IMAGE_EXTENSIONS,
             PDF_EXTENSIONS,
@@ -303,7 +308,18 @@ class DocumentLoader:
             raise ValueError(f"rag.parsing.pdf is 'vision' but rag.parsing.vision is not configured, "
                              f"so '{file_name}' was not read. Configure the vision model or set "
                              "rag.parsing.pdf to auto.")
-        return pdf_text_layer.parse
+        figures = FigureDescriber.from_config(rag)
+        if figures is None:
+            return pdf_text_layer.parse
+        return functools.partial(pdf_text_layer.parse, figures=figures)
+
+    @staticmethod
+    def _figure_describer():
+        """A FigureDescriber under the live config when a vision model is configured, else
+        None: embedded images are then skipped, as before #18."""
+        from src.config.config_manager import Config
+        from src.domain.rag.figures import FigureDescriber
+        return FigureDescriber.from_config(getattr(Config.get_config_model(), "rag", None))
 
     def _load_via_simple_reader(self, temp_dir, file_name, base_metadata, doc_id) -> Document:
         reader = SimpleDirectoryReader(

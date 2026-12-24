@@ -196,7 +196,7 @@ def test_image_coverage_survives_a_broken_object_tree():
 
 def test_image_coverage_without_position():
     class _Obj:
-        def get_pos(self):
+        def get_bounds(self):
             raise RuntimeError("no pos")
 
     page = SimpleNamespace(get_size=lambda: (100, 100), get_objects=lambda **kw: [_Obj()])

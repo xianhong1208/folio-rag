@@ -1,0 +1,31 @@
+# Figure eval set (#18): questions answerable ONLY from an image in the document.
+# Documents: evals/rag/figures/documents (built by scripts/eval_build_figures.py).
+# A question is answered at k when one of the top-k passages comes from `file` and contains
+# every string in `terms` (case-insensitive; Arabic digits as drawn in the figure).
+# Run: scripts/eval_figures.py.
+- {id: f01, lang: en, file: fig-en-quarterly-revenue.pdf, terms: ["18.6"], question: "What was Harborlight's revenue in the fourth quarter of 2025?"}
+- {id: f02, lang: en, file: fig-en-quarterly-revenue.pdf, terms: ["9.8"], question: "How much revenue did Harborlight make in its weakest quarter of 2025?"}
+- {id: f03, lang: en, file: fig-en-quarterly-revenue.pdf, terms: ["15.1"], question: "Harborlight Q2 2025 revenue in million USD"}
+- {id: f04, lang: en, file: fig-en-cold-room-temperature.pdf, terms: ["8.5"], question: "What peak temperature did the door-side sensor in cold room 3 record?"}
+- {id: f05, lang: en, file: fig-en-cold-room-temperature.pdf, terms: ["6.9"], question: "What was the highest reading of Sensor B on the back wall of cold room 3?"}
+- {id: f06, lang: en, file: fig-en-cold-room-temperature.pdf, terms: ["sensor a", "sensor b"], question: "Which sensors appear in the legend of the cold room temperature chart?"}
+- {id: f07, lang: en, file: fig-en-cloud-plan-prices.pdf, terms: ["29"], question: "How much does the Team plan of Harborlight Cloud cost per month?"}
+- {id: f08, lang: en, file: fig-en-cloud-plan-prices.pdf, terms: ["1 TB"], question: "How much storage comes with the Enterprise plan?"}
+- {id: f09, lang: en, file: fig-en-cloud-plan-prices.pdf, terms: ["10 GB"], question: "Storage included in the Basic plan"}
+- {id: f10, lang: zh, file: fig-zh-customer-calls.docx, terms: ["1710"], question: "2025 年 6 月客服中心接到幾通電話？"}
+- {id: f11, lang: zh, file: fig-zh-customer-calls.docx, terms: ["980"], question: "上半年來電量最少的月份有多少通來電？"}
+- {id: f12, lang: zh, file: fig-zh-customer-calls.docx, terms: ["1620"], question: "四月份的客服來電數是多少"}
+- {id: f13, lang: zh, file: fig-zh-onboarding-flow.docx, terms: ["領取筆電"], question: "新人報到之後的下一個步驟是什麼？"}
+- {id: f14, lang: zh, file: fig-zh-onboarding-flow.docx, terms: ["主管面談"], question: "完成資安訓練後接著要做什麼？"}
+- {id: f15, lang: zh, file: fig-zh-onboarding-flow.docx, terms: ["90"], question: "新進同仁的試用期是幾天？"}
+- {id: f16, lang: en, file: fig-en-july-rainfall.docx, terms: ["410"], question: "How much rain fell in Kaohsiung in July 2025?"}
+- {id: f17, lang: en, file: fig-en-july-rainfall.docx, terms: ["190"], question: "July 2025 rainfall in Hualien in millimetres"}
+- {id: f18, lang: zh, file: fig-en-july-rainfall.docx, terms: ["280"], question: "2025 年 7 月台北的降雨量是多少毫米？"}
+- {id: f19, lang: en, file: fig-en-kettle-market-share.pptx, terms: ["27"], question: "What share of the electric kettle market did Brightwell have in 2025?"}
+- {id: f20, lang: en, file: fig-en-kettle-market-share.pptx, terms: ["38"], question: "Aster's kettle market share in 2025"}
+- {id: f21, lang: en, file: fig-en-kettle-market-share.pptx, terms: ["21"], question: "What percentage of the kettle market did Corvo hold?"}
+- {id: f22, lang: en, file: fig-en-checkout-architecture.pptx, terms: ["postgresql"], question: "Which database does the Order Service write to in the checkout system?"}
+- {id: f23, lang: en, file: fig-en-checkout-architecture.pptx, terms: ["kafka"], question: "What carries order events from the Order Service to the Billing Service?"}
+- {id: f24, lang: en, file: fig-en-checkout-architecture.pptx, terms: ["auth service"], question: "Which service does the API Gateway call to check a login?"}
+- {id: f25, lang: en, file: fig-en-warehouse-yard.pptx, terms: ["HL-204"], question: "What is written on the side of the red delivery truck in the warehouse yard?"}
+- {id: f26, lang: en, file: fig-en-warehouse-yard.pptx, terms: ["dock"], question: "Which loading docks can be seen at the warehouse?"}
