@@ -28,13 +28,50 @@ Paste the token on the login screen. Folders created before 1.4.1 belong to the 
 | **Overview** | The live retrieval pipeline, corpus readouts, index health, and model-service status. |
 | **Library** | Every document of all your folders in one table, paginated on the server (sort by name, upload date or size). A **filter rail** narrows it: tags with document counts (click to toggle; *any* or *all*), folders, file type, upload date range, part of the name, and metadata conditions (key, operator — `=`, *one of*, `≥`, `≤`, *is set*, *is not set* — and value). Active filters show as chips above the table (click one to remove it), and the whole view lives in the URL, so it can be bookmarked or shared. Type in **search inside documents** to rank the same filtered documents by content instead (their best passage, hits and score, the top 50); clear it to get the list back. **Select** rows (across pages) to add or remove tags or set or clear a metadata key on all of them at once, with progress and a per-document error list. **Click a row** for its panel: folder (a link to it), type, size, index status, dates, editable tags, metadata and description, a download, a search inside just that document, and **Chunks** (the [chunk view](#the-chunk-view)). On a phone the rail opens from a *Filters* button. See [below](#the-library). |
 | **Folders** | Create folders (owned by you); open one to upload files (with tags), give a file tags and metadata (the tag button on its row), watch per-file index status, view chunks next to the document they came from ([chunk view](#the-chunk-view); the AI context line is shown apart from the document text), reindex, or delete. **Export** downloads a folder as one archive and **Import** brings one back as a new folder of yours ([details](backup.md#in-the-console)). Files indexed by an older chunking pipeline, or with another embedding model than the configured one, show **Re-index recommended**; the folder list counts them per folder (**N stale**) with a one-click re-index. |
-| **Search Playground** | Run a live query against a folder and see the **per-signal retrieval trace** — Vector · BM25 · Hybrid · Rerank ranks side by side — plus an optional RAG answer. **Filters** opens the Library's tag, metadata and (with All folders) folder filters; they apply to every search on the page. Pick **All folders** to search every folder at once (each hit shows its folder; folders that were not searched are listed with the reason), and switch **Passages / Documents** to see ranked documents with their best passages instead. The answer and the trace need one folder and passages. |
+| **Search Playground** | Run a live query against a folder and see the **per-signal retrieval trace** — Vector · BM25 · Hybrid · Rerank ranks side by side — plus an optional RAG answer, which you can rate with a thumbs up or down ([answer ratings](#answer-ratings)). A citation of a PDF opens the PDF at the passage ([PDF citations](#pdf-citations)). **Filters** opens the Library's tag, metadata and (with All folders) folder filters; they apply to every search on the page. Pick **All folders** to search every folder at once (each hit shows its folder; folders that were not searched are listed with the reason), and switch **Passages / Documents** to see ranked documents with their best passages instead. The answer and the trace need one folder and passages. |
 | **Index Jobs** | Live stream of indexing jobs with progress; cancel a running job. |
-| **Query Analytics** | Volume, latency, zero-result rate, top queries and knowledge gaps. |
+| **Query Analytics** | Volume, latency, zero-result rate, top queries and knowledge gaps, and the [answer ratings](#answer-ratings) given on the Search page. |
 | **Evaluation** | Auto-generate a question set and score `production` (same call as `/api/rag/query`), `vector`-only and `bm25`-only on Recall@k · MRR · nDCG@k; baseline deltas only against runs on the same question set. |
-| **Settings** | Live, persisted configuration for Embedding / LLM / Contextual Retrieval / Reranker / Speech-to-Text / Retrieval, with retrieval presets and connection tests. Changing anything needs `rag:admin`. |
+| **Settings** | Live, persisted configuration in four tabs: **Models** (every model connection, with a Test button each), **Indexing**, **Retrieval** and **Speech** (switches and tuning), with retrieval presets. Changing anything needs `rag:admin`. See [below](#settings). |
 | **System Health** | Live connectivity to every external dependency. |
 | **Audit Log** | A timeline of every runtime settings change and who made it (`rag:admin`). |
+
+## PDF citations
+
+On the Search page, a citation `[n]` in an answer opens the PDF behind result card *n* when that source is a PDF; for other file types it scrolls to the card, as before. Each PDF result also shows its page as a chip (`p.3`) that opens the PDF there: in the Passages results, in the trace, in the Documents view's passages, and in *Search inside this document* in a Library document's panel.
+
+The viewer opens at the cited page and marks the passage on the page's text layer. It finds the passage by comparing letters and digits only, so line breaks, end-of-line hyphens, ligatures, full-width characters, spaces between Chinese characters and the Markdown marks of the chunk text do not matter. It looks on the page before the cited one, the page itself and the two after it, so a passage that runs over a page break is marked on both pages, and it opens at the first marked page. The bar under the title says what happened:
+
+- **Passage marked on p.N** — at least 90 % of the passage's letters were found, in order.
+- **Part of the passage is marked** — between 20 % and 90 % was found (for example a table, whose chunk text is written as `row, column = value`); the parts that were found are marked.
+- **This page has no text layer** — a scanned page (read by the vision model when Folio indexed it). The PDF opens at the page without a mark.
+- **The passage was not found on the text layer** — the PDF opens at the cited page without a mark.
+
+Use the arrows (or ← / →) to change page, − / + to zoom (the percentage resets to the panel width) and Esc or the close button to close. On a phone the viewer fills the screen.
+
+The PDF is fetched from `GET /api/admin/manage/folders/{id}/files/{file_id}/download`, the same route as the download button, so only your own files open. The viewer and pdf.js are loaded the first time a viewer opens; the console's first load does not grow by more than a few kilobytes.
+
+## Settings
+
+Edits from every tab collect in one bar at the bottom and take effect when you **Apply** them (**Review** lists each change with an undo). Each setting has one sentence under its name; an **(i)** next to the name holds the details.
+
+- **Models** holds every model connection and nothing else, as one card per model: Embedding, LLM, Contextual-prefix LLM, Reranker, Vision model and Speech-to-text. A card shows the model's status (*ready*, *not set*, *inherits LLM* or *off*), its full model name, provider and endpoint, where its key comes from, and **Test**. **Edit** opens the card's fields — provider, model, endpoint, key, timeouts, retries and templates — inside it; a card with unapplied changes is marked and stays open. The embedding card holds the re-index warning.
+- **Indexing**, **Retrieval** and **Speech** hold the switches and tuning: PDF parsing mode and page limits, contextual retrieval, the retrieval knobs, the reranker's on/off and thresholds, [query rewriting](how-it-works.md#query-rewriting) (on/off, technique, the weak-search threshold; the Search Playground's trace then shows whether it fired and the queries it searched), and transcription. A switch that is on while its model is not set (reranker on without a rerank model, PDF parsing `vision` without a vision model, transcription on without an endpoint) shows **Needs a model →**, a link to that model on the Models tab.
+- These three tabs start with the **pipeline strip**: upload → parse → chunk → context → embed → search → rerank → answer. Click a stage to open its settings. A stage that is switched off (contextual retrieval, the reranker) drops out and the items hop over it; PDFs without a vision model take the text layer; audio shows whether it is transcribed or refused. The strip follows unapplied edits, so you see the effect before you apply.
+- Top K, similarity cutoff, the reranker threshold, auto-merging, neighbour expansion, hybrid fusion, contextual retrieval and PDF parsing each have a small diagram of their effect on sample data, with a one-line caption, following the value in the form.
+- With *reduce motion* set in the operating system, nothing moves: the strip and the diagrams show their end state.
+
+Old links of the form `/settings/<section>` (for example `/settings/reranker`) still open the tab that holds that section's switches.
+
+## Answer ratings
+
+Under an answer on the Search page, **Was this answer helpful?** has a thumbs up and a thumbs down. A thumbs down is saved at once and then asks what was wrong: *Wrong answer*, *Missing information*, *Wrong citation* or *Other*, plus an optional sentence. **Skip** or the close button keeps the thumbs down without a reason. Clicking the other thumb changes the rating of that answer; it never adds a second one.
+
+A rating keeps the question, the answer text and the chunks behind its `[n]` citations as you saw them, who rated it and when. Ratings stay until their folder is deleted (they are not pruned with the query logs), are in a full [backup](backup.md), and are not part of a folder export: the export carries the folder's content, and its ratings belong to the people of this Folio.
+
+**Query Analytics** shows, for the folders and window selected: the ups and downs next to each top query, the thumbs-down reasons, the rated questions with their counts and reasons, and the latest thumbs-down with their comments.
+
+API: the answer comes with an `answer_id` (on `POST …/query` with `answer: true`, and on the `done` frame of `…/query/stream`); `PUT /api/admin/manage/folders/{id}/answers/{answer_id}/feedback` with `{question, answer, citations: [{n, node_id, file_name}], rating: 1 | -1, reason, comment}` stores or changes the rating (`reason` and `comment` only with `-1`; another person's folder is 404). `GET /api/admin/analytics` returns them under `feedback`.
 
 ## The Library
 

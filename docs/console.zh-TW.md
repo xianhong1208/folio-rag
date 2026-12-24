@@ -28,13 +28,50 @@
 | **Overview** | 活的檢索管線、語料讀數、索引健康、模型服務狀態。 |
 | **Library** | 把你所有資料夾的每一份文件放在同一張表,在伺服器端分頁(可依名稱、上傳日期或大小排序)。**篩選欄**可以縮小範圍:標籤與各自的文件數(點一下切換;*any* 或 *all*)、資料夾、檔案類型、上傳日期區間、檔名包含的文字,以及 metadata 條件(key、運算子 —— `=`、*one of*、`≥`、`≤`、*is set*、*is not set* —— 與值)。生效中的篩選會以 chip 顯示在表格上方(點一下即移除),整個檢視都存在網址裡,可以加書籤或分享。在 **search inside documents** 輸入文字,就改成依內容為同一批篩選後的文件排名(最相關段落、命中數與分數,前 50 份);清除後回到列表。**勾選**多列(可跨頁)即可一次加上或移除標籤、設定或清除某個 metadata key,有進度與逐份文件的錯誤清單。**點一列**打開文件面板:資料夾(可連過去)、類型、大小、索引狀態、日期、可編輯的標籤、metadata 與說明、下載,只在這份文件裡搜尋,以及 **Chunks**([chunk 檢視](#chunk-檢視))。手機上篩選欄從 *Filters* 按鈕打開。見[下方](#library)。 |
 | **Folders** | 建立資料夾(歸你所有);點進去可上傳檔案(可加標籤)、為檔案設定標籤與 metadata(列上的標籤按鈕)、看逐檔索引狀態、把 chunk 和原文件並排檢視([chunk 檢視](#chunk-檢視);AI 脈絡說明與文件原文分開顯示)、重新索引、刪除。**Export** 把資料夾下載成一個封存檔,**Import** 把封存檔匯入成你的新資料夾([說明](backup.zh-TW.md#在-console-裡))。以舊版切塊流程、或以不同於目前設定的 embedding 模型索引的檔案,會標示 **Re-index recommended**;資料夾列表會逐一統計(**N stale**),並可一鍵重建。 |
-| **Search Playground** | 對資料夾即時查詢,顯示**逐訊號檢索軌跡** —— Vector · BM25 · Hybrid · Rerank 各自名次並列 —— 並可加 RAG 答案。**Filters** 打開與 Library 相同的標籤、metadata 與(選 All folders 時)資料夾篩選,套用在這頁的每一次搜尋。選 **All folders** 可一次搜尋所有資料夾(每筆結果標示所屬資料夾;沒被搜尋的資料夾會列出原因);切換 **Passages / Documents** 可改看依排名的文件與各自最相關的段落。RAG 答案與檢索軌跡只適用於單一資料夾的段落模式。 |
+| **Search Playground** | 對資料夾即時查詢,顯示**逐訊號檢索軌跡** —— Vector · BM25 · Hybrid · Rerank 各自名次並列 —— 並可加 RAG 答案,答案可以按讚或倒讚([答案評分](#答案評分))。點 PDF 來源的引用會在 PDF 裡打開那段文字([PDF 引用](#pdf-引用))。**Filters** 打開與 Library 相同的標籤、metadata 與(選 All folders 時)資料夾篩選,套用在這頁的每一次搜尋。選 **All folders** 可一次搜尋所有資料夾(每筆結果標示所屬資料夾;沒被搜尋的資料夾會列出原因);切換 **Passages / Documents** 可改看依排名的文件與各自最相關的段落。RAG 答案與檢索軌跡只適用於單一資料夾的段落模式。 |
 | **Index Jobs** | 索引任務即時串流與進度;可取消執行中的任務。 |
-| **Query Analytics** | 查詢量、延遲、零結果率、熱門查詢與知識缺口。 |
+| **Query Analytics** | 查詢量、延遲、零結果率、熱門查詢與知識缺口,以及在 Search 頁給的[答案評分](#答案評分)。 |
 | **Evaluation** | 自動生成題組,對 `production`(與 `/api/rag/query` 同一路徑)、純 `vector`、純 `bm25` 評 Recall@k · MRR · nDCG@k;基準差異只與同一題組的歷次結果比較。 |
-| **Settings** | Embedding / LLM / Contextual Retrieval / Reranker / Speech-to-Text / Retrieval 的即時、持久化設定,含檢索預設與連線測試。修改需要 `rag:admin`。 |
+| **Settings** | 即時、持久化的設定,分四個分頁:**Models**(所有模型連線,各自有 Test 按鈕)、**Indexing**、**Retrieval** 與 **Speech**(功能開關與調校),含檢索預設。修改需要 `rag:admin`。見[下方](#settings)。 |
 | **System Health** | 每個外部相依的即時連線狀態。 |
 | **Audit Log** | 每次執行期設定變更與變更者的時間軸(`rag:admin`)。 |
+
+## PDF 引用
+
+Search 頁答案裡的引用 `[n]`,如果第 n 張結果卡片的來源是 PDF,點下去會打開那份 PDF;其他檔案類型則和以前一樣捲到那張卡片。每筆 PDF 結果的頁碼也是一個按鈕(`p.3`),點了就在那一頁打開 PDF:Passages 結果、檢索軌跡、Documents 檢視的段落,以及 Library 文件面板的 *Search inside this document* 都有。
+
+檢視器開在引用的那一頁,並在該頁的文字層標出那段文字。比對時只看文字與數字,所以換行、行尾連字號、合字、全形字、中文字之間的空白,以及 chunk 文字裡的 Markdown 符號都不影響。搜尋範圍是引用頁的前一頁、引用頁與後兩頁,跨頁的段落兩頁都會標出,並開在第一個有標記的頁面。標題下方的提示列說明結果:
+
+- **Passage marked on p.N**:段落裡至少 90% 的文字依序找到了。
+- **Part of the passage is marked**:找到 20% 到 90%(例如表格,它的 chunk 文字寫成 `列, 欄 = 值`),找到的部分會標出。
+- **This page has no text layer**:掃描頁(索引時由視覺模型讀取)。PDF 開在那一頁,不標記。
+- **The passage was not found on the text layer**:PDF 開在引用的那一頁,不標記。
+
+用箭頭(或 ← / →)換頁、− / + 縮放(按百分比可回到符合面板寬度),按 Esc 或關閉鈕關掉。手機上檢視器會佔滿整個畫面。
+
+PDF 從 `GET /api/admin/manage/folders/{id}/files/{file_id}/download` 取得,和下載按鈕是同一個路徑,所以只打得開自己的檔案。檢視器與 pdf.js 在第一次打開時才載入,主控台第一次載入只多幾 KB。
+
+## Settings
+
+每個分頁的修改都會集中在底部的同一條列,按 **Apply** 才生效(**Review** 會列出每一項修改,可以個別復原)。每個設定的名稱下方只有一句說明,細節放在名稱旁的 **(i)**。
+
+- **Models** 只放模型連線,一個模型一張卡:Embedding、LLM、Contextual-prefix LLM、Reranker、Vision model 與 Speech-to-text。卡片顯示狀態(*ready*、*not set*、*inherits LLM* 或 *off*)、完整的模型名稱、provider 與端點、金鑰來源,以及 **Test**。按 **Edit** 會在卡片裡展開欄位——provider、model、endpoint、key、逾時、重試與範本;有尚未套用修改的卡片會標示出來並保持展開。重新索引的警告放在 Embedding 卡片裡。
+- **Indexing**、**Retrieval** 與 **Speech** 放功能開關與調校:PDF 解析模式與頁數上限、contextual retrieval、各項檢索參數、reranker 的開關與門檻、[查詢改寫](how-it-works.zh-TW.md#query-rewriting)(開關、做法、判定搜尋太弱的門檻;Search Playground 的軌跡會顯示是否觸發與搜了哪些查詢),以及語音轉錄。開關打開了但對應模型沒設定時(開了 reranker 卻沒有 rerank 模型、PDF 解析選 `vision` 卻沒有視覺模型、開了轉錄卻沒有端點),會顯示 **Needs a model →**,連到 Models 分頁的那個模型。
+- 這三個分頁最上方是**流程條**:upload → parse → chunk → context → embed → search → rerank → answer。點一個階段就會打開它的設定。關掉的階段(contextual retrieval、reranker)會降下來,資料從上方繞過;沒有視覺模型時 PDF 走文字層;音訊會標示是轉錄還是拒收。流程條跟著尚未套用的修改變化,套用前就看得到效果。
+- Top K、similarity cutoff、reranker 門檻、auto-merging、鄰近 chunk 擴展、hybrid fusion、contextual retrieval 與 PDF 解析,各有一張以範例資料呈現效果的小圖與一行說明,跟著表單裡的值變化。
+- 作業系統設定了「減少動態效果」時,畫面不會有任何移動:流程條與小圖直接顯示最後的狀態。
+
+舊的 `/settings/<section>` 連結(例如 `/settings/reranker`)仍會打開放著該段開關的分頁。
+
+## 答案評分
+
+Search 頁的答案下方有 **Was this answer helpful?** 與讚、倒讚兩個按鈕。按倒讚會立刻存下,接著問哪裡不對:*Wrong answer*(答案錯)、*Missing information*(缺資訊)、*Wrong citation*(引用錯)或 *Other*,另外可以寫一句話。按 **Skip** 或關閉就只留下倒讚、不填原因。改按另一個按鈕會改掉這個答案的評分,不會多一筆。
+
+每筆評分保存當時看到的問題、答案全文與 `[n]` 引用對應的 chunk,以及誰、什麼時候評的。評分會保留到所屬資料夾刪除為止(不隨查詢紀錄一起清除),完整[備份](backup.zh-TW.md)會包含它們,資料夾匯出則不包含:匯出帶的是資料夾內容,評分屬於這台 Folio 的使用者。
+
+**Query Analytics** 依所選的資料夾與期間顯示:熱門查詢旁的讚與倒讚數、倒讚原因統計、被評分的問題與各自的次數和原因,以及最近的倒讚與留言。
+
+API:答案會附 `answer_id`(`POST …/query` 帶 `answer: true` 時,以及 `…/query/stream` 的 `done` frame);`PUT /api/admin/manage/folders/{id}/answers/{answer_id}/feedback` 送 `{question, answer, citations: [{n, node_id, file_name}], rating: 1 | -1, reason, comment}` 即新增或修改評分(`reason` 與 `comment` 只能搭配 `-1`;別人的資料夾回 404)。`GET /api/admin/analytics` 在 `feedback` 底下回傳評分統計。
 
 ## Library
 

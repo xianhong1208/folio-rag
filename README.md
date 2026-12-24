@@ -50,6 +50,9 @@ read through OpenAI-compatible APIs).
   Rank Fusion; Chinese is word-segmented first (CKIP, jieba or bigram).
 - **Cross-encoder reranking** (`mxbai-rerank-base-v2`, `bge-reranker-v2-m3`), and MCP search says
   when nothing relevant was found.
+- **Query rewriting when a search is weak** (opt-in). When the best match scores low, the LLM
+  translates or rewords the question and Folio searches again; clear questions skip the LLM call
+  ([query rewriting](docs/how-it-works.md#query-rewriting)).
 - **Contextual retrieval.** An LLM writes a short context line for each chunk at index time;
   re-indexing an edited file only redoes the chunks that changed. Files indexed by an older
   chunking pipeline or another embedding model are marked for re-indexing.
@@ -75,8 +78,8 @@ read through OpenAI-compatible APIs).
 - **Measured, not guessed.** A public 205-question golden set and an evaluation harness; the
   console scores your own folders on Recall@k, MRR and nDCG@k.
 - **A console** at `/admin`: a Library of every document with tag, metadata, folder, type and date
-  filters, content search, bulk tag / metadata edits and a document panel; folders and files, a Search Playground with the per-signal trace, index
-  jobs, query analytics and knowledge gaps, evaluation, live settings, health and an audit log.
+  filters, content search, bulk tag / metadata edits and a document panel; folders and files, a Search Playground with the per-signal trace and PDF citations that open at the marked passage, index
+  jobs, thumbs up / down on answers, query analytics and knowledge gaps, evaluation, live settings (model connections on one tab; switches with a pipeline strip and effect diagrams on the others), health and an audit log.
 - **Backup and restore in one command.** `main.py backup` archives the database, every folder's
   vectors and the stored files together, with a manifest that `main.py restore` checks; the server
   can also back up on a schedule. `main.py export-folder` / `import-folder` move one folder, with its

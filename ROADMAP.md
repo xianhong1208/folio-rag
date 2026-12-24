@@ -49,14 +49,15 @@ phone.
 
 **1.7.0 (2026-12-23).** See and fix your chunks: the chunk viewer shows the document as Folio read it next to its chunks, with each chunk's passage highlighted and tables drawn as tables; a chunk's text and context can be edited in place, and search uses the new text at once. Files indexed before 1.7 map chunks to pages until they are re-indexed.
 
+**1.8.0 (2026-12-24).** Better answers: a citation opens the PDF inside the console at the cited page with the passage marked; answers can be rated thumbs up or down, with a reason, and the ratings show in Insights; when the first search is weak, the question can be translated (Chinese ↔ English) or reworded and searched again (opt-in, off by default; measured on the golden set and a new hard set of 59 reworded questions). Settings are easier to follow: one card per model, and the switches come with a pipeline strip and small diagrams of their effect.
+
 Details: [CHANGELOG.md](CHANGELOG.md).
 
 ## Next
 
 | Version | What you get |
 |---|---|
-| **1.8: better answers** | **Query rewriting and multi-query**, with HyDE and translation as opt-ins. Each one is kept only if the golden set improves. **Figures** described by a vision model, so they can be found. **Citations open the PDF** at the highlighted passage. **Thumbs up / down** on answers. |
-| **1.9: folders that stay current** | **Sources** for a folder: a URL or sitemap, a Git repository, a directory on the server, S3 or WebDAV. They **re-sync on a schedule**, only what changed, and files removed at the source are removed from the folder. |
+| **1.9: folders that stay current** | **Sources** for a folder: a URL or sitemap, a Git repository, a directory on the server, S3 or WebDAV. They **re-sync on a schedule**, only what changed, and files removed at the source are removed from the folder. **Figures** described by a vision model, so they can be found (moved from 1.8: it needs a working vision model to measure). |
 | **1.10: conversations** | **Chat history**, **follow-up questions** that keep the context, and **export** of a conversation. |
 | **1.11: Notion and Google Drive** | **Notion** and **Google Drive** connectors, built on the 1.9 sources. |
 
@@ -100,7 +101,7 @@ fragmented chunks and weak precision. Both ideas below complement it rather than
 
 Kept here so they are not lost; none of them is planned.
 
-- Tune the fusion weights per folder from the 1.8 thumbs up / down, instead of one global setting.
+- Tune the fusion weights per folder from the thumbs up / down (1.8), instead of one global setting.
 - Read-only and manage roles in the console, beyond today's two tiers (any token / `rag:admin`).
 - Instant revocation through RFC 7662 introspection on every request (today: the revocation feed,
   within one poll interval).

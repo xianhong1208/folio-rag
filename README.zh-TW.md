@@ -44,6 +44,8 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
   (CKIP、jieba 或 bigram)。
 - **Cross-encoder 重排**(`mxbai-rerank-base-v2`、`bge-reranker-v2-m3`),MCP 搜尋也會說明「找不到相關
   內容」。
+- **搜尋結果太弱時改寫查詢**(選用)。最佳結果分數偏低時,由 LLM 把問題翻譯或改寫後再搜一次;
+  問得清楚的問題不會呼叫 LLM([查詢改寫](docs/how-it-works.zh-TW.md#query-rewriting))。
 - **Contextual retrieval。** 索引時由 LLM 為每個 chunk 寫一句脈絡說明;重新索引改過的檔案時,只重做有變動的
   chunk。以舊版切塊流程或其他 embedding 模型索引的檔案,會標示需要重新索引。
 - **看得到每個 chunk 從哪裡來。** Console 把檔案的 chunk 和 Folio 讀到的文件並排顯示,標出每個 chunk
@@ -62,8 +64,8 @@ metadata 跨你所有資料夾找文件。它是 OAuth 2.1 的
 - **用數字說話。** 公開的 205 題黃金測試集與評測工具;主控台可以用 Recall@k、MRR、nDCG@k 為你自己的
   資料夾評分。
 - **主控台**在 `/admin`:Library 列出每一份文件,可依標籤、metadata、資料夾、類型與日期篩選、依內容搜尋、
-  批次編輯標籤與 metadata,並有文件面板;資料夾與檔案、顯示逐訊號軌跡的 Search Playground、索引任務、查詢分析與知識缺口、
-  評測、即時設定、健康狀態與稽核紀錄。
+  批次編輯標籤與 metadata,並有文件面板;資料夾與檔案、顯示逐訊號軌跡的 Search Playground(PDF 引用會開在標出的段落)、索引任務、答案按讚或倒讚、查詢分析與知識缺口、
+  評測、即時設定(模型連線集中在一個分頁,其他分頁是功能開關,附流程條與效果小圖)、健康狀態與稽核紀錄。
 - **一個指令備份與還原。** `main.py backup` 把資料庫、每個資料夾的向量與儲存的檔案一起封存,附上一份
   `main.py restore` 會檢查的 manifest;伺服器也能依排程自動備份。`main.py export-folder` /
   `import-folder` 可以把單一資料夾連同檔案與索引搬到另一個 Folio,或留一份副本;console 的 Folders 頁面也能做。

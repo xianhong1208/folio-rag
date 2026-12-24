@@ -40,6 +40,7 @@ export async function api(method, path, body, { notify = true } = {}) {
 
 export const get = (path) => api('GET', path)
 export const post = (path, body) => api('POST', path, body)
+export const put = (path, body) => api('PUT', path, body)
 
 // Multipart upload (one FormData per request); the browser sets the content type.
 export async function upload(path, formData) {
@@ -59,6 +60,13 @@ export async function uploadRaw(path, file, contentType = 'application/x-tar') {
   })
   if (!res.ok) throw await toError(res)
   try { return await res.json() } catch { return null }
+}
+
+// GET a file's bytes (the PDF viewer, #19); errors as for api().
+export async function getBytes(path, signal) {
+  const res = await fetch(API_BASE + path, { headers: requestHeaders('GET', { json: false }), credentials: 'same-origin', signal })
+  if (!res.ok) throw await toError(res)
+  return new Uint8Array(await res.arrayBuffer())
 }
 
 // POST a request and consume a Server-Sent Events stream, invoking onEvent(obj)

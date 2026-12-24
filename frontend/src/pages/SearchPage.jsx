@@ -2,16 +2,25 @@ import { useEffect, useState, useRef } from 'react'
 import { get, post, stream } from '../services/api'
 import EmptyState from '../components/ui/EmptyState'
 import ChunkText, { ContentBadge } from '../components/ui/ChunkText'
-import { citationParts } from '../lib/citations'
-import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground } from '../lib/searchView'
+import { citationParts, pdfTarget } from '../lib/citations'
+import { ALL_FOLDERS, plural, searchBody, searchFilter, skippedNote, snippetPlace, usesPlayground, rewriteLine } from '../lib/searchView'
 import { activeFilterCount, chipsFor, clearFilters, emptyState, removeChip, toFilter } from '../lib/libraryFilters'
 import FilterRail from '../components/FilterRail'
+import AnswerFeedback from '../components/AnswerFeedback'
+import { PdfChip, PdfModal } from '../components/PdfOpen'
 import { SlidersHorizontal, X } from 'lucide-react'
 
+// What the PDF viewer opens for a passage hit, or null (not a PDF) (#19).
+const hitPdf = (h, folderId) => pdfTarget({
+  fileName: h.metadata?.file_name, fileId: h.metadata?.mcp_file_id, folderId, page: h.metadata?.page, text: h.text,
+})
+
 // Answer text with [n] citations linked to result card #n (numbers match the cards).
-function AnswerText({ text, citations, count }) {
+// A citation of a PDF opens the PDF at the passage instead (`open(n)` says whether it did).
+function AnswerText({ text, citations, count, open }) {
   const go = (e, n) => {
     e.preventDefault()
+    if (open?.(n)) return
     document.getElementById('hit-' + n)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
   return citationParts(text, citations, count).map((p, i) => (p.t === 'cite'
@@ -21,13 +30,14 @@ function AnswerText({ text, citations, count }) {
 
 const COLORS = { vector: 'var(--cyber)', bm25: 'var(--signal)', hybrid: 'var(--matrix)', rerank: 'var(--cyber-deep)' }
 
-function Meta({ md, folder }) {
+function Meta({ md, folder, pdf, onPdf }) {
   return (
     <>
       {folder ? <span className="c-meta sp-folder-chip">{folder}</span> : null}
       <span className="chunk-head-crumb">{md.file_name || ''}</span>
       {md.headings?.length ? <span className="c-meta">{md.headings.join(' › ')}</span> : null}
-      {md.page != null ? <span className="c-meta">p.{md.page}</span> : null}
+      {pdf ? <PdfChip target={pdf} onOpen={onPdf} />
+        : md.page != null ? <span className="c-meta">p.{md.page}</span> : null}
       <ContentBadge type={md.content_type} />
     </>
   )
@@ -45,20 +55,27 @@ function Bar({ score, max, rank, color }) {
   )
 }
 
-function TraceResults({ trace }) {
+function TraceResults({ trace, folderId, onPdf }) {
   const rs = trace.results || []
   const maxOf = (k) => Math.max(1e-9, ...rs.map((r) => Math.abs(r[k] || 0)))
   const vmax = maxOf('vector_score'), bmax = maxOf('bm25_score'), hmax = maxOf('hybrid_score'), rmax = maxOf('rerank_score')
   const fusionLabel = trace.fusion === 'rrf' ? 'RRF' : 'Hybrid'
+  const rw = rewriteLine(trace.rewrite)
   return (
     <>
       <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginBottom: 10, fontFamily: 'JetBrains Mono' }}>
         {rs.length} result(s) from {trace.candidates} {fusionLabel} candidate(s){trace.reranked ? ' · reranked' : ' · rerank off'}.
       </div>
+      {rw && (
+        <div className={'trace-rewrite ' + rw.cls}>
+          <div>{rw.text}</div>
+          {rw.queries.map((q) => <div key={q} className="tr-q">→ <q>{q}</q></div>)}
+        </div>
+      )}
       {rs.map((r, i) => (
         <div className="chunk-row" key={i}>
           <div className="c-head">
-            <span className="c-idx">#{i + 1}</span><Meta md={r.metadata || {}} />
+            <span className="c-idx">#{i + 1}</span><Meta md={r.metadata || {}} pdf={hitPdf(r, folderId)} onPdf={onPdf} />
             <span className="c-meta" style={{ marginLeft: 'auto' }}>final {r.final_score != null ? r.final_score.toFixed(3) : '—'}</span>
           </div>
           <div className="trace-bars">
@@ -75,7 +92,7 @@ function TraceResults({ trace }) {
 }
 
 // Documents view: one card per document, ranked by its best passage.
-function DocResults({ docs, showFolder }) {
+function DocResults({ docs, showFolder, onPdf }) {
   return docs.map((d, i) => (
     <div className="chunk-row doc-row" key={d.file_id}>
       <div className="c-head">
@@ -86,12 +103,17 @@ function DocResults({ docs, showFolder }) {
         <span className="c-meta" style={{ marginLeft: 'auto' }}>score {d.score != null ? d.score.toFixed(3) : '—'}</span>
       </div>
       {d.tags?.length ? <div className="tag-row">{d.tags.map((t) => <span className="tag-chip" key={t}>{t}</span>)}</div> : null}
-      {(d.snippets || []).map((sn, j) => (
+      {(d.snippets || []).map((sn, j) => {
+        const pdf = pdfTarget({ fileName: d.name, fileId: d.file_id, folderId: d.folder?.id, page: sn.page, text: sn.text })
+        return (
         <div className="doc-snippet" key={sn.node_id || j}>
-          {snippetPlace(sn) ? <div className="c-meta">{snippetPlace(sn)}</div> : null}
+          {snippetPlace(sn) || pdf ? (
+            <div className="c-meta">{pdf ? <><PdfChip target={pdf} onOpen={onPdf} /> {snippetPlace({ ...sn, page: null })}</> : snippetPlace(sn)}</div>
+          ) : null}
           <ChunkText text={sn.text} contentType={sn.content_type} className="c-text" />
         </div>
-      ))}
+        )
+      })}
     </div>
   ))
 }
@@ -111,6 +133,7 @@ export default function SearchPage() {
   const [showFlt, setShowFlt] = useState(false)
   const [tags, setTags] = useState(null)
   const [keys, setKeys] = useState(null)
+  const [pdf, setPdf] = useState(null) // the PDF viewer's target (#19)
 
   useEffect(() => {
     get('/api/admin/folders').then((r) => {
@@ -130,6 +153,14 @@ export default function SearchPage() {
   const fltView = fid && fid !== ALL_FOLDERS ? { ...flt, folders: [] } : flt
   const nFlt = activeFilterCount(fltView)
   const folderName = (id) => folders.find((f) => f.id === id)?.name || `#${id}`
+  // The folder a passage hit came from: its own across folders, else the one searched.
+  const hitFolder = (h) => (res?.across ? h.folder?.id : res?.asked?.fid)
+  const openCite = (n) => {
+    const h = res?.hits?.[n - 1]
+    const t = h && hitPdf(h, hitFolder(h))
+    if (t) setPdf(t)
+    return !!t
+  }
 
   const run = async () => {
     if (!fid) { setRes({ err: 'No indexed folder — index some files first' }); return }
@@ -154,15 +185,17 @@ export default function SearchPage() {
 
     // Streaming path: only when generating an answer without the trace view
     // (the trace needs the full non-streaming trace object).
+    // The question and folder the answer belongs to, for rating it (#20).
+    const asked = { question: query.trim(), fid }
     if (answer && !trace) {
-      setRes({ hits: [], answer: '', streaming: true })
+      setRes({ hits: [], answer: '', streaming: true, asked })
       try {
         await stream(`/api/admin/manage/folders/${fid}/query/stream`, { query, ...(filters ? { filters } : {}) }, (ev) => {
           if (ev.type === 'sources') setRes((r) => ({ ...r, hits: ev.results || [], total: ev.total }))
           else if (ev.type === 'meta') setRes((r) => ({ ...r, meta: ev }))
           else if (ev.type === 'token') setRes((r) => ({ ...r, answer: (r.answer || '') + ev.text }))
           else if (ev.type === 'done') setRes((r) => ({
-            ...r, answer: ev.answer ?? r.answer, citations: ev.citations, streaming: false,
+            ...r, answer: ev.answer ?? r.answer, citations: ev.citations, answerId: ev.answer_id, streaming: false,
             meta: r.meta ? { ...r.meta, ...(ev.confidence ? { confidence: ev.confidence } : {}) } : r.meta,
           }))
           else if (ev.type === 'error') setRes((r) => ({ ...r, err: ev.error, streaming: false }))
@@ -176,7 +209,7 @@ export default function SearchPage() {
       const r = await post(`/api/admin/manage/folders/${fid}/query`, { query, answer, trace, ...(filters ? { filters } : {}) })
       if (!ac.signal.aborted) {
         const gate = r.data.rag_gate
-        setRes({ hits: r.data.results || [], trace: r.data.trace, answer: r.data.answer, total: r.data.total_results, meta: gate, citations: gate?.citations })
+        setRes({ hits: r.data.results || [], trace: r.data.trace, answer: r.data.answer, total: r.data.total_results, meta: gate, citations: gate?.citations, answerId: r.data.answer_id, asked })
       }
     } catch (e) { if (!ac.signal.aborted) setRes({ err: e.message }) }
     if (!ac.signal.aborted) setRunning(false)
@@ -246,9 +279,13 @@ export default function SearchPage() {
             )}
           </div>
           <div className="a-text">
-            {res.streaming ? res.answer : <AnswerText text={res.answer} citations={res.citations} count={res.hits?.length} />}
+            {res.streaming ? res.answer : <AnswerText text={res.answer} citations={res.citations} count={res.hits?.length} open={openCite} />}
             {res.streaming && <span style={{ animation: 'blink 1s step-end infinite', color: 'var(--cyber)' }}>▋</span>}
           </div>
+          {!res.streaming && res.answerId && res.asked && (
+            <AnswerFeedback key={res.answerId} fid={res.asked.fid} answerId={res.answerId}
+              shown={{ question: res.asked.question, answer: res.answer, citations: res.citations, hits: res.hits }} />
+          )}
         </div>
       )}
       {res?.skipped?.length ? <div className="sp-skipped">{skippedNote(res.skipped)}</div> : null}
@@ -256,19 +293,21 @@ export default function SearchPage() {
         {res == null ? null
           : res.err ? <EmptyState t="Search failed" d={res.err} />
             : res.docs ? (res.docs.length === 0 ? <EmptyState t="No matches" d="Try rephrasing" />
-              : <DocResults docs={res.docs} showFolder={res.across} />)
+              : <DocResults docs={res.docs} showFolder={res.across} onPdf={setPdf} />)
             : (res.hits?.length === 0 && !res.streaming) ? <EmptyState t="No matches" d="Try lowering similarity or rephrasing" />
-              : res.trace ? <TraceResults trace={res.trace} />
+              : res.trace ? <TraceResults trace={res.trace} folderId={res.asked?.fid} onPdf={setPdf} />
                 : res.hits.map((h, i) => (
                   <div className="chunk-row" key={i} id={'hit-' + (i + 1)}>
                     <div className="c-head">
-                      <span className="c-idx">#{i + 1}</span><Meta md={h.metadata || {}} folder={res.across ? h.folder?.name : null} />
+                      <span className="c-idx">#{i + 1}</span><Meta md={h.metadata || {}} folder={res.across ? h.folder?.name : null}
+                        pdf={hitPdf(h, hitFolder(h))} onPdf={setPdf} />
                       <span className="c-meta" style={{ marginLeft: 'auto' }}>score {h.score != null ? h.score.toFixed(3) : '—'}</span>
                     </div>
                     <ChunkText text={h.text} contentType={(h.metadata || {}).content_type} className="c-text" />
                   </div>
                 ))}
       </div>
+      <PdfModal target={pdf} onClose={() => setPdf(null)} />
     </div>
   )
 }

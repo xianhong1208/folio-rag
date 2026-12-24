@@ -29,6 +29,10 @@ evals/rag/out_of_scope_qa.yaml is asked too), MCP response size and latency, bro
 down by question type and language. Gold evidence is file + quoted spans (see
 evals/retrieval_metrics.py), so the set survives chunking changes.
 
+``--set hard`` asks evals/rag/golden_qa_hard.yaml instead (the same evidence, questions
+reworded with typos, abbreviations, vague or cross-language wording); it skips the
+out-of-scope questions and adds ``-hard`` to the label.
+
 The token file is JSON {"token": ..., "jti": ...} for an MCP Gate PAT issued for the
 Folio service (rag:admin is needed only for the settings snapshot). The token is
 never printed or written anywhere.
@@ -56,6 +60,9 @@ from evals import retrieval_metrics as rm  # noqa: E402
 
 DOCS_DIR = REPO / "evals" / "rag" / "documents"
 QA_FILE = REPO / "evals" / "rag" / "golden_qa.yaml"
+# --set hard: golden questions reworded the way people really ask (#17); same evidence.
+HARD_QA_FILE = REPO / "evals" / "rag" / "golden_qa_hard.yaml"
+QA_SETS = {"golden": QA_FILE, "hard": HARD_QA_FILE}
 OOS_FILE = REPO / "evals" / "rag" / "out_of_scope_qa.yaml"
 OUT_DIR = REPO / "evals" / "baselines"
 FOLDER_NAME = "folio_eval_golden_v1"
@@ -843,6 +850,8 @@ def main() -> int:
     ap.add_argument("--split", type=int, default=0, metavar="N",
                     help="spread the corpus over N folders and search across them "
                          "(POST /api/search); writes rag-<date>-<label>-splitN")
+    ap.add_argument("--set", choices=sorted(QA_SETS), default="golden", dest="qa_set",
+                    help="question set: golden (default) or hard (reworded golden questions)")
     ap.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
                     help="environment facts the API cannot report (e.g. pgvector=0.8.7); "
                          "recorded in the baseline")
@@ -864,8 +873,9 @@ def main() -> int:
     if args.index_only:
         return 0
 
-    questions = load_questions(QA_FILE, args.limit)
-    if not args.no_out_of_scope:
+    qa_file = QA_SETS[args.qa_set]
+    questions = load_questions(qa_file, args.limit)
+    if not args.no_out_of_scope and args.qa_set == "golden":
         questions += load_out_of_scope()
     loc = localise_gold(api, folder, questions)
     n_ev = sum(len(q.get("evidence") or []) for q in questions)
@@ -891,7 +901,7 @@ def main() -> int:
     summary = avg(summaries)
 
     sha = git_short_sha()
-    label = args.label or f"dev-{sha}"
+    label = (args.label or f"dev-{sha}") + ("-hard" if args.qa_set == "hard" else "")
     date = datetime.date.today().isoformat()
     models = {k.split(".")[1]: config.get(k) for k in
               ("rag.embedding.model", "rag.rerank.model", "rag.llm.model") if config.get(k)}
@@ -902,9 +912,9 @@ def main() -> int:
         "corpus": {"n_files": len(folder["files"]),
                    "files": {n: {"chunks": f.get("chunks"), "status": f.get("status")}
                              for n, f in sorted(folder["files"].items())}},
-        "golden_set": {"file": str(QA_FILE.relative_to(REPO)),
+        "golden_set": {"file": str(qa_file.relative_to(REPO)),
                        "n": sum(1 for q in questions if q.get("type") != OUT_OF_SCOPE),
-                       "sha256": sha256_file(QA_FILE)},
+                       "sha256": sha256_file(qa_file)},
         "out_of_scope_set": ({"file": str(OOS_FILE.relative_to(REPO)),
                               "n": sum(1 for q in questions if q.get("type") == OUT_OF_SCOPE),
                               "sha256": sha256_file(OOS_FILE)}

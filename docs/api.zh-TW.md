@@ -145,6 +145,11 @@
 這些 id 同時限制向量與關鍵字查詢(與 `POST /api/rag/query` 的 `filters` 相同)。回應會帶
 `scope: {file_ids: <數量>, ignored_file_ids?}`。`list` 模式會回傳每個檔案的 `tags`、`metadata` 與 `description`。
 
+`search` 模式還有 `rewrite`(布林,選用):`true` 或 `false` 決定這次呼叫要不要做
+[查詢改寫](how-it-works.zh-TW.md#query-rewriting);不給時依 `rag.retrieval.query_rewrite.enabled` 設定。改寫開啟時回應會帶
+`rewrite: {technique, threshold, first_top_score, fired, queries?, kept?, error?}`;第一次搜尋結果太弱、
+另外搜了第二個查詢時 `fired` 為 `true`。改寫關閉時回應和以前一樣(沒有 `rewrite` 欄位)。
+
 ## 1.5 移除:/v1 媒體端點
 
 Folio 1.5 不再執行 OCR 或語音轉文字模型,所以 `/v1` 媒體端點(1.4.2 已預告)都已移除。每一個都回 **410 Gone**,

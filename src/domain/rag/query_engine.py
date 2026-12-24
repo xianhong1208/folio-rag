@@ -111,6 +111,8 @@ class QueryEngine:
                 "bm25_score": b[0] if b else None, "bm25_rank": b[1] if b else None,
                 "metadata": {
                     "node_id": nid,
+                    # The file, so the console can open a cited PDF (#19).
+                    "mcp_file_id": node.metadata.get("file_id"),
                     "file_name": node.metadata.get("file_name"),
                     "page": node.metadata.get("page_no"),
                     "headings": node.metadata.get("headings"),
@@ -120,6 +122,9 @@ class QueryEngine:
         return {"results": results, "reranked": outcome.reranked,
                 "candidates": outcome.candidates, "fusion": settings.fusion,
                 "score_type": outcome.score_type,
+                # Query rewriting (#17): None when off; else whether the weak branch
+                # fired, the queries the LLM wrote and what was kept.
+                "rewrite": outcome.rewrite,
                 # Per-stage wall time (ms): embed, dense, segment, bm25, fuse, rerank.
                 "timings_ms": dict(outcome.timings)}
 

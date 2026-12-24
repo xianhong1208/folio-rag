@@ -30,7 +30,7 @@ describe('settings model integrity', () => {
   })
 })
 
-import { normalizeValue, keyIndicator, runsLabel, probeText, parsingLabel } from './settings-config'
+import { normalizeValue, keyIndicator, probeText, parsingLabel } from './settings-config'
 
 describe('per-role settings', () => {
   it('every probing section names a backend role', () => {
@@ -42,8 +42,10 @@ describe('per-role settings', () => {
       expect(path.startsWith('rag.answer_llm')).toBe(false)
       expect(path.startsWith('rag.eval_llm')).toBe(false)
     }
-    expect(META['rag.contextual_llm'].desc).toMatch(/one short sentence/)
-    expect(META['rag.contextual_llm'].desc).toMatch(/small, fast model/)
+    // The sentence plus its (i) details (#93 moved the long text into a tooltip).
+    const said = (m) => [m.desc, m.more].join(' ')
+    expect(said(META['rag.contextual_llm'])).toMatch(/one short sentence/)
+    expect(said(META['rag.contextual_llm'])).toMatch(/small, fast model/)
   })
   it('offers no in-process speech-to-text, and the Chinese script choice', () => {
     expect(FIELDS).not.toHaveProperty('rag.asr.provider')
@@ -56,7 +58,7 @@ describe('per-role settings', () => {
     expect(FIELDS['rag.parsing.pdf'].nullable).toBeFalsy()
     expect(JSON.stringify({ ...META, ...FIELDS })).not.toMatch(/docling|"local"|"cloud"/)
     expect(Object.keys(FIELDS).some((p) => p.startsWith('rag.docling'))).toBe(false)
-    expect(META['rag.parsing'].desc).toMatch(/text layer/)
+    expect([META['rag.parsing'].desc, META['rag.parsing'].more].join(' ')).toMatch(/text layer/)
   })
   it('every api_key field is a secret input', () => {
     for (const [path, f] of Object.entries(FIELDS)) if (path.endsWith('.api_key')) expect(f.type).toBe('secret')
@@ -78,13 +80,7 @@ describe('keyIndicator', () => {
   })
 })
 
-describe('runsLabel / probeText', () => {
-  it('labels where a role runs', () => {
-    expect(runsLabel({ runs: 'off' }).text).toBe('Off')
-    expect(runsLabel({ runs: 'in-process' }).text).toBe('In-process')
-    expect(runsLabel({ runs: 'endpoint' }).text).toBe('Endpoint')
-    expect(runsLabel(null).text).toBe('Off')
-  })
+describe('probeText', () => {
   it('renders probe results', () => {
     expect(probeText(null)).toEqual({ cls: '', text: '' })
     expect(probeText({ status: 'ok', detail: '1024-dim vector', latency_ms: 42 })).toEqual({ cls: 'ok', text: '✓ 1024-dim vector · 42 ms' })
@@ -101,9 +97,5 @@ describe('parsing mode in effect', () => {
     expect(parsingLabel({ pdf: 'vision', images: 'vision', model: 'qwen3-vl-8b', summary: 's' }))
       .toEqual({ text: 'qwen3-vl-8b · PDFs + images', state: 'ready', title: 's' })
     expect(parsingLabel({ pdf: 'text', images: 'vision', model: 'qwen3-vl-8b' }).text).toBe('qwen3-vl-8b · images (PDFs: text layer)')
-  })
-  it('the vision role without a model reads as text layer only, not off', () => {
-    expect(runsLabel({ role: 'vision', runs: 'off' })).toEqual({ cls: 'mute', text: 'Text layer only' })
-    expect(runsLabel({ role: 'rerank', runs: 'off' }).text).toBe('Off')
   })
 })

@@ -18,3 +18,17 @@ export function citationParts(text, valid, maxN) {
   if (last < text.length) out.push({ t: 'text', v: text.slice(last) })
   return out
 }
+
+// What the PDF viewer opens for a cited passage (#19), or null when the source is not
+// a PDF or the file or folder is not known (the citation then behaves as before).
+// The file comes from the console's download route, scoped to the signed-in person
+// like every other file route.
+export function pdfTarget({ fileName, fileId, folderId, page, text }) {
+  if (!/\.pdf$/i.test(fileName || '') || !fileId || folderId == null || folderId === '') return null
+  return {
+    url: `/api/admin/manage/folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}/download`,
+    name: fileName,
+    page: Number.isInteger(page) ? page : null,
+    text: text || '',
+  }
+}

@@ -84,7 +84,7 @@ the new way.
 
 5. **Restart Folio.** The startup log says
    `Document parsing (vision) endpoint https://… — openai-compatible / qwen3-vl-8b [pdf=vision, images=vision]`.
-6. **Test it.** On *Settings → Indexing*, press **Test** under Document Parsing (it sends a tiny
+6. **Test it.** On *Settings → Models*, press **Test connection** under Vision model (it sends a tiny
    image with the saved settings). Then upload a scanned PDF and search for a phrase from it.
 
 `VISION_CA_FILE` is **added** to the usual trust store, like `ASR_CA_FILE`. A wrong key fails the
@@ -187,7 +187,7 @@ again while no endpoint is set fails with the same message, and is never indexed
 
 5. **Check `config/models.yaml`**: `rag.asr.provider` is `openai-compatible` (or left out),
    `enabled: true`. Restart Folio.
-6. **Test it.** On the console's *Settings → Speech*, press **Test**: it sends half a second of
+6. **Test it.** On the console's *Settings → Models*, press **Test connection** under Speech-to-text model: it sends half a second of
    silence with the saved settings and shows the answer. Then upload a short recording to a
    folder and search for a phrase from it.
 

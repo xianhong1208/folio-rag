@@ -186,6 +186,13 @@ The ids restrict both the dense and the keyword query (as `filters` does on `POS
 The response then carries `scope: {file_ids: <count>, ignored_file_ids?}`. `list` mode returns each
 file's `tags`, `metadata` and `description`.
 
+`search` mode also takes `rewrite` (bool, optional): `true` or `false` turns
+[query rewriting](how-it-works.md#query-rewriting) on or off for this call; left out, the
+`rag.retrieval.query_rewrite.enabled` setting decides. When rewriting is on, the response carries
+`rewrite: {technique, threshold, first_top_score, fired, queries?, kept?, error?}`; `fired` is `true`
+when the first search was weak and a second query was searched. With rewriting off the response is
+the same as before (no `rewrite` key).
+
 ## Removed in 1.5: the /v1 media endpoints
 
 Folio 1.5 runs no OCR or speech-to-text model, so the `/v1` media endpoints (announced in 1.4.2)

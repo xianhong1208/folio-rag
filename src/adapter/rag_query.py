@@ -306,6 +306,7 @@ class RAGQueryService:
         offset: Optional[int] = None,
         file_ids: Optional[list] = None,
         filters: Optional[dict] = None,
+        rewrite: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """MCP query entry point — unified interface for three modes (search / list / read).
 
@@ -313,6 +314,8 @@ class RAGQueryService:
         (see handle_search); ``offset`` pages mode='read'. ``file_ids`` / ``filters``
         limit mode='search' to some of the folder's documents
         (src/domain/rag/doc_find.py::search_scope); the other modes ignore them.
+        ``rewrite`` (mode='search'): rewrite the question when the first search is
+        weak; None = the setting (src/domain/rag/query_rewrite.py).
 
         Returns:
             JSON-serializable dict — wrapped into an MCP content block by agentic_tools.
@@ -376,6 +379,7 @@ class RAGQueryService:
                     similarity_cutoff=similarity_cutoff,
                     expand_context=expand_context,
                     scope=scope,
+                    rewrite=rewrite,
                 )
             # A rejected query (too long, invalid parameters) is not a search that found
             # nothing: logging it put it in analytics as a zero-result query and a knowledge gap.

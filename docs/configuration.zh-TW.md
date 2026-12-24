@@ -78,6 +78,7 @@ Docker 映像檔自己的 `models.yaml` 還會讀幾個變數（模型名稱、�
 | `rag.retrieval.rerank_candidates` | `60` | 僅用於 `fused` 候選池:`max(3 × top_k, 此值)` 個融合候選送進 cross-encoder;可即時調整(1–200)。 |
 | `rag.retrieval.mcp_response_token_budget` | `6000` | MCP 搜尋回應的估算 token 上限;超過時省略排名最低的結果並在回應中註明。`0` = 不限制。 |
 | `rag.retrieval.min_relevance` | 隨附設定檔為 `0.9`(未設定時 `0`) | MCP 搜尋:最高 rerank 分數低於此值 → `low_relevance: true`(只標記、不刪除)。依模型而定;`0` = 關閉。 |
+| `rag.retrieval.query_rewrite.enabled` / `technique` / `threshold` / `timeout` | `false` / `translate` / `0.95` / `10` | [查詢改寫](how-it-works.zh-TW.md#query-rewriting):第一次搜尋的最高 rerank 分數低於 `threshold` 時,由 LLM(`rag.llm`)寫出另一個查詢再搜一次。`translate` 用另一種語言(中 ↔ 英)搜尋,兩份結果依分數合併;`rewrite` 改用更清楚的說法搜尋,保留較好的那一份。`timeout`(秒)是 LLM 呼叫的上限;逾時或出錯時回傳第一次的結果。需要 reranker。可即時調整;MCP 呼叫可用 `rewrite` 逐次覆寫。 |
 | `rag.asr.*` | `openai-compatible`,沒有端點 | 透過 OpenAI 相容的 `POST {base_url}/audio/transcriptions` 轉錄音訊(Forgeyard、speaches、vLLM、OpenAI)。沒有 `base_url`,或 `rag.asr.enabled: false` 時,上傳音訊會以 422 拒絕並說明原因。`rag.asr.provider` 只接受 `openai-compatible`:在程序內執行的 `fireredasr` 與 `docling-whisper` **已在 1.5 移除**,設定若仍寫它們,啟動會被拒絕並指向[遷移指南](migrate-1.5.zh-TW.md#語音轉文字)。 |
 | `rag.asr.chinese_conversion` | `s2twp` | 轉錄結果的中文字體:`s2twp` 把 whisper 輸出的簡體中文轉成台灣用語的繁體(OpenCC);`none` 保留端點原本的輸出。沒有中文字的文字一律不變。即時生效。 |
 | `rag.retrieval.segmenter` | `ckip`(`profile: cloud` 為 `bigram`) | 關鍵字檢索的中文斷詞器:`ckip` · `jieba` · `bigram`（見[運作原理](how-it-works.zh-TW.md)的「中文斷詞」）。 |
