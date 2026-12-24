@@ -1654,3 +1654,23 @@ body:has(.savebar) .toast-wrap { bottom: auto; top: 76px; }
 .mc-form .field .hint { margin-top: -1px; }
 .mc-form .field .itip-body { top: 24px; left: 0; right: 0; }
 .mc-note { margin: 14px 2px 0; font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--ink-subtle); }
+
+/* ---- folder sources (#21) ---- */
+.sources-card { margin: 0 0 16px; }
+.sources-empty { padding: 4px 22px 18px; font-size: 12.5px; color: var(--ink-muted); }
+.source-list { list-style: none; margin: 0; padding: 0 0 6px; }
+.source-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 20px; align-items: start; padding: 12px 22px; border-top: 1px solid var(--hairline); }
+.source-main { min-width: 0; }
+.source-path { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.source-main .sub { font-size: 11px; color: var(--ink-subtle); margin-top: 2px; overflow-wrap: anywhere; }
+.source-run { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.source-line { font-size: 12px; color: var(--ink-muted); }
+.source-problems { margin: 6px 0 0; padding-left: 16px; font-size: 11.5px; color: var(--signal-hi); overflow-wrap: anywhere; }
+.source-confirm { margin-top: 8px; padding: 6px 12px; }
+.source-meta { display: grid; gap: 4px; font-size: 12px; color: var(--ink); white-space: nowrap; }
+.source-meta .k { font-family: "JetBrains Mono", monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-muted); margin-right: 6px; }
+.source-row .actions { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) {
+  .source-row { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
+  .source-meta { grid-auto-flow: column; justify-content: start; gap: 16px; }
+}

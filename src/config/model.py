@@ -724,6 +724,25 @@ class IndexingConfig(BaseModel):
     job_timeout_seconds: int = 864000  # 10 days
 
 
+class SourcesConfig(BaseModel):
+    """Folder sources (#21): where folders may sync files from."""
+    model_config = ConfigDict(extra="forbid")
+
+    # Server directories a directory source may read: absolute paths, set here only
+    # (never from the console). Empty = directory sources are off. Only rag:admin may
+    # add one, and only at or below one of these roots.
+    directory_roots: List[str] = Field(default_factory=list)
+
+    @field_validator("directory_roots")
+    @classmethod
+    def _absolute(cls, v: List[str]) -> List[str]:
+        import os.path
+        for root in v:
+            if not isinstance(root, str) or not os.path.isabs(root):
+                raise ValueError(f"rag.sources.directory_roots: {root!r} is not an absolute path")
+        return v
+
+
 Profile = Literal["local", "hybrid", "cloud"]
 
 
@@ -749,6 +768,7 @@ class RAGConfig(BaseModel):
     parsing: Optional[ParsingConfig] = None
     asr: Optional[AsrConfig] = None
     indexing: Optional[IndexingConfig] = None
+    sources: SourcesConfig = Field(default_factory=SourcesConfig)
 
     @model_validator(mode="before")
     @classmethod
@@ -812,6 +832,7 @@ __all__ = [
     "ParsingConfig",
     "AsrConfig",
     "IndexingConfig",
+    "SourcesConfig",
     "Profile",
     "RAGConfig",
     "ConfigModel",

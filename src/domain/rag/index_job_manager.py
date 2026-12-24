@@ -52,6 +52,12 @@ _TERMINAL_STATUSES = {
 # search rebuild) reuse the same lock, progress, cancel and persistence machinery.
 JOB_KIND_INDEX = "index"
 JOB_KIND_REBUILD_FTS = "rebuild_fts"
+# A folder source's sync run (#21): lists the source, adds / updates / removes files,
+# then indexes the added and changed ones inside the same job.
+JOB_KIND_SYNC = "sync"
+# Kinds that index files: their files show live stages, can be cancelled one by one and
+# are marked interrupted after a restart.
+_FILE_JOB_KINDS = frozenset({JOB_KIND_INDEX, JOB_KIND_SYNC})
 
 # Message written on jobs and files that were in flight when the server stopped.
 INTERRUPTED_MESSAGE = "Interrupted by server restart — use Retry"
@@ -161,6 +167,14 @@ class IndexProgressTracker:
             current_file_id=None,
             current_file_name=None,
         )
+
+    @property
+    def job_id(self) -> str:
+        return self._job_id
+
+    def note(self, message: str, **fields) -> None:
+        """Set the job's message (and other state fields) without changing its status."""
+        self._manager._update_job_state(self._job_id, message=message, **fields)
 
     def on_file_started(
         self,
@@ -794,7 +808,7 @@ class IndexingJobManager:
         out: Dict[str, Dict[str, Any]] = {}
         with self._lock:
             for state in self._jobs.values():
-                if state.kind != JOB_KIND_INDEX:
+                if state.kind not in _FILE_JOB_KINDS:
                     continue
                 if state.status not in (JobStatus.PENDING, JobStatus.RUNNING):
                     continue
@@ -904,6 +918,58 @@ class IndexingJobManager:
         with self._lock:
             self._task_handles[job_id] = task
         logger.info(f"Scheduled {kind} job {job_id} for folder {folder_id}")
+        return state.to_dict()
+
+    async def start_sync_job(self, *, folder_id: int, run, message: str = "Syncing source",
+                             ) -> Dict[str, Any]:
+        """Run a folder source's sync as a background job of kind "sync".
+
+        ``run(tracker)`` is a coroutine: it lists the source, applies the changes and
+        indexes the files it added or changed through the tracker (whose
+        ``mark_completed`` ends the job). The job holds the folder lock like an indexing
+        job, so a sync never overlaps another job on the folder (ConflictError → 409).
+        """
+        job_id = str(uuid.uuid4())
+        state = IndexJobState(job_id=job_id, folder_id=folder_id, skip_existing=False,
+                              kind=JOB_KIND_SYNC, message=message)
+        with self._lock:
+            if folder_id in self._active_folders:
+                existing = self._active_folders[folder_id]
+                raise ConflictError(
+                    message=f"Folder {folder_id} already has a running job: {existing}",
+                    resource=f"indexing_job:{folder_id}",
+                )
+            self._jobs[job_id] = state
+            self._active_folders[folder_id] = job_id
+        metrics.job_submitted(state.kind)
+        self._persist(state.to_dict())
+        tracker = IndexProgressTracker(self, job_id)
+        job_timeout = self._resolve_job_timeout()
+
+        async def _run():
+            try:
+                self._update_job_state(job_id, status=JobStatus.RUNNING, message=message)
+                core = run(tracker)
+                if job_timeout and job_timeout > 0:
+                    await asyncio.wait_for(core, timeout=job_timeout)
+                else:
+                    await core
+            except asyncio.CancelledError:
+                logger.info(f"Sync job {job_id} cancelled")
+                raise
+            except asyncio.TimeoutError:
+                logger.error(f"Sync job {job_id} exceeded job_timeout={job_timeout}s — marking failed")
+                tracker.mark_failed(f"Job exceeded {job_timeout}s job-level timeout")
+            except Exception as exc:
+                logger.error(f"Sync job {job_id} for folder {folder_id} failed: {exc}")
+                tracker.mark_failed(str(exc))
+            finally:
+                self._cleanup_job_slot(job_id, folder_id)
+
+        task = asyncio.create_task(_run())
+        with self._lock:
+            self._task_handles[job_id] = task
+        logger.info(f"Scheduled sync job {job_id} for folder {folder_id}")
         return state.to_dict()
 
     async def cancel_jobs_for_folder(self, folder_id: int) -> list[str]:
@@ -1115,7 +1181,7 @@ class IndexingJobManager:
         with self._lock:
             target: Optional[IndexJobState] = None
             for state in self._jobs.values():
-                if (state.kind != JOB_KIND_INDEX or state.folder_id != folder_id
+                if (state.kind not in _FILE_JOB_KINDS or state.folder_id != folder_id
                         or state.status != JobStatus.RUNNING):
                     continue
                 finished = {str(t.get("file_id")) for t in state.file_timings}
@@ -1333,7 +1399,7 @@ class IndexingJobManager:
                 completed_at=datetime.now(timezone.utc).isoformat(),
             )
             flipped += 1
-            if state.kind == JOB_KIND_INDEX:
+            if state.kind in _FILE_JOB_KINDS:
                 self._mark_interrupted_files(state)
         if flipped:
             logger.info(f"Marked {flipped} stale job(s) as interrupted (server_restart)")

@@ -60,6 +60,10 @@ class File(Base):
     doc_metadata = Column("metadata", JSONB, nullable=False, default=dict, server_default='{}')
     # sha256 computed at upload; compared against FileIndex.content_hash at index time to skip re-embedding when unchanged
     content_hash = Column(String(64), nullable=True)
+    # The folder source (#21) that created this file; NULL for an upload. A sync only
+    # ever rewrites or deletes files whose source_id is its own. Removing the source
+    # keeps its files and sets this back to NULL (ON DELETE SET NULL).
+    source_id = Column(Integer, ForeignKey('FolderSources.id', ondelete='SET NULL'), nullable=True)
     upload_time = Column(DateTime, default=func.now())
     updated_time = Column(DateTime, default=func.now(), onupdate=func.now())
 
@@ -68,6 +72,7 @@ class File(Base):
         Index('idx_files_folder_id', 'folder_id'),
         Index('idx_files_upload_time', 'upload_time', postgresql_using='btree', postgresql_ops={'upload_time': 'DESC'}),
         Index('idx_files_folder_name', 'folder_id', 'file_name'),
+        Index('idx_files_source_id', 'source_id'),
         Index('idx_files_tags_gin', 'tags', postgresql_using='gin',
               postgresql_ops={'tags': 'jsonb_path_ops'}),
         Index('idx_files_metadata_gin', 'metadata', postgresql_using='gin',
@@ -260,6 +265,57 @@ class AnswerFeedback(Base):
     __table_args__ = (
         Index('uq_answerfeedback_folder_answer', 'folder_id', 'answer_id', unique=True),
         Index('idx_answerfeedback_created', 'created_at'),
+    )
+
+
+class FolderSource(Base):
+    """A place a folder's files are synced from (#21): a server directory for now.
+
+    ``config`` holds the kind's settings, none of them secret (a directory source:
+    ``{"path": ..., "include": [...], "exclude": [...]}``). The last run's outcome is
+    kept here for the console; the run itself is an ``IndexJobs`` row of kind "sync".
+    Goes with its folder (ON DELETE CASCADE).
+    """
+    __tablename__ = 'FolderSources'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    folder_id = Column(Integer, ForeignKey('Folders.id', ondelete='CASCADE'), nullable=False)
+    kind = Column(String(32), nullable=False)
+    config = Column(JSONB().with_variant(JSON(), 'sqlite'), nullable=False, default=dict,
+                    server_default='{}')
+    # sub (or API key name) of who added it: server directories are admin-only.
+    created_by = Column(String(256), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_run_at = Column(DateTime(timezone=True), nullable=True)
+    # succeeded / partial / failed / needs_confirmation (NULL = never run)
+    last_status = Column(String(32), nullable=True)
+    # {"job_id", "counts": {...}, "error", "pending_removal", "conflicts": [...]}
+    last_result = Column(JSONB().with_variant(JSON(), 'sqlite'), nullable=True)
+
+    __table_args__ = (Index('idx_foldersources_folder', 'folder_id'),)
+
+
+class SourceItem(Base):
+    """One item a source listed (a file's path relative to the directory), the file it
+    became and the change token it had then. ``file_id`` is NULL while the item could
+    not be added (a name already taken, a size or type refusal: ``last_error`` says
+    which) and after the person deleted that file (it comes back on the next sync)."""
+    __tablename__ = 'SourceItems'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    source_id = Column(Integer, ForeignKey('FolderSources.id', ondelete='CASCADE'), nullable=False)
+    item_key = Column(Text, nullable=False)
+    file_id = Column(PostgresUUID(as_uuid=True), ForeignKey('Files.id', ondelete='SET NULL'),
+                     nullable=True)
+    # Change token from the listing (directory: "<mtime_ns>:<size>"); equal = not fetched.
+    version = Column(String(255), nullable=True)
+    # Complete listings in a row the item was absent from (pruned at the kind's threshold).
+    miss_count = Column(Integer, nullable=False, default=0, server_default='0')
+    last_error = Column(Text, nullable=True)
+
+    __table_args__ = (
+        Index('uq_sourceitems_source_key', 'source_id', 'item_key', unique=True),
+        Index('idx_sourceitems_file_id', 'file_id'),
     )
 
 

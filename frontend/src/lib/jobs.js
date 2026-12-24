@@ -37,7 +37,7 @@ export function canCancel(file) {
   return !!file && !!file._stage
 }
 
-const KIND_LABEL = { index: 'Index', rebuild_fts: 'Rebuild FTS' }
+const KIND_LABEL = { index: 'Index', rebuild_fts: 'Rebuild FTS', sync: 'Sync' }
 
 export function jobKindLabel(kind) {
   return KIND_LABEL[kind || 'index'] || statusLabel(kind)

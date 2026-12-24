@@ -96,6 +96,7 @@ The settings you are likely to touch:
 | `rag.parsing.vision.*` | none | The vision model: `provider`, `model`, `base_url`, `api_key`, `ca_file` (env `VISION_*`). Every PDF page and image is transcribed by it. |
 | `rag.contextual_retrieval.max_doc_chars` | `60000` | Upper bound on the document text the LLM reads per chunk. It reads the outline plus the chunk's own section, windowed to at most 12,000 characters. |
 | `rag.retrieval.*` | — | Top-K, similarity cutoff, BM25 candidates, `hybrid_fusion` (`rrf`/`concat`), auto-merging. Tunable live from the console, or via the **High Precision / Balanced / High Recall** presets. |
+| `rag.sources.directory_roots` | `[]` (off) | Server directories a [folder source](sources.md) may read: absolute paths, set in the file only. Only `rag:admin` can add a directory source, at or below one of them. Taking a root out stops its sources at their next sync. |
 | `rag.profile` | `local` | `local` · `hybrid` · `cloud` — see [Cloud profile](#cloud-profile). |
 | `rag.<role>.{timeout,max_retries}` | per role | Request timeout and retries (429 / 5xx / timeouts, with backoff) for each model role. |
 

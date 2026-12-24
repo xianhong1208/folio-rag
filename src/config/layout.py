@@ -26,7 +26,8 @@ FILE_SECTIONS: Dict[str, Tuple[str, ...]] = {
                     "rag.rerank", "rag.asr", "rag.parsing"),
     "mcp.yaml": ("app.tool_prefix", "auth.dynamic_tools", "modules"),
     "retrieval.yaml": ("rag.enabled", "rag.chunking", "rag.indexing",
-                       "rag.contextual_retrieval", "rag.vector_store", "rag.retrieval"),
+                       "rag.contextual_retrieval", "rag.vector_store", "rag.retrieval",
+                       "rag.sources"),
     "system.yaml": ("server", "logging", "app", "metrics"),
 }
 
