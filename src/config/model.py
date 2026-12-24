@@ -105,9 +105,10 @@ class ConsoleAuthConfig(BaseModel):
     """Admin-console login (``auth.console``). Every field has a default, so existing
     config files need no edits.
 
-    The console signs in by pasting an MCP Gate access token (a PAT) issued for this
-    service; the server verifies it once and sets a stateless, HS256-signed session
-    cookie carrying only the token's identity (jti / sub / scopes), never the token.
+    The console signs in by pasting an access token issued for this service (an MCP Gate
+    PAT, an OIDC access token) or an API key; the server verifies it once and sets a
+    stateless, HS256-signed session cookie carrying only the identity (jti / sub / scopes,
+    or the key's name), never the token or key.
     """
     # Session lifetime cap; a session never outlives the token it was created from.
     session_hours: float = Field(8, gt=0)
@@ -118,6 +119,11 @@ class ConsoleAuthConfig(BaseModel):
     secure_cookie: Union[bool, Literal["auto"]] = "auto"
     # Scope that unlocks global changes (runtime settings, connectivity probes, audit log).
     admin_scope: str = "rag:admin"
+    # Admin by role or group as well: the claim at this path (dotted, e.g.
+    # realm_access.roles for Keycloak, roles for Entra ID, groups) holds one of
+    # admin_values. Empty = only the admin scope counts.
+    admin_claim: OptStr = None
+    admin_values: List[str] = []
 
 
 class RevocationConfig(BaseModel):
@@ -157,17 +163,21 @@ class ToolPolicyConfig(BaseModel):
 
 
 class AuthConfig(BaseModel):
-    """Bearer-token verification against an OAuth 2.1 authorization server (MCP Gate).
+    """Bearer-token verification: API keys (``FOLIO_API_KEYS``) and/or access tokens of
+    one OAuth 2.1 / OIDC issuer (MCP Gate, Keycloak, Entra ID, Auth0, ...).
 
-    Access tokens are RS256 JWTs verified OFFLINE through the issuer's JWKS; no
-    per-request network round-trip is needed once the signing keys are cached.
-    `audience` must match the resource URI registered for this server in MCP Gate
-    (defaults to the server's own MCP URL, i.e. http://<host>:<port>/mcp).
+    Access tokens are JWTs (RS256 / ES256 by default) verified OFFLINE through the
+    issuer's JWKS, found by OIDC discovery; no per-request network round-trip is needed
+    once the signing keys are cached. `audience` must match the token's `aud` (defaults
+    to the server's own MCP URL, i.e. http://<host>:<port>/mcp).
     """
     enabled: bool
 
-    # -- MCP Gate (OAuth 2.1 authorization server) --
-    issuer: Optional[str] = None  # MCP Gate base URL (RS256 JWKS issuer); required when enabled
+    # -- OAuth 2.1 / OIDC issuer (MCP Gate or another provider) --
+    # Issuer URL, exactly as the tokens' iss. Empty = API keys only (FOLIO_API_KEYS).
+    issuer: Optional[str] = None
+    # Signature algorithms accepted (asymmetric only; none and HS* are refused at startup).
+    algorithms: List[str] = ["RS256", "ES256"]
     # Where this server reaches MCP Gate when that differs from `issuer` (Docker Compose: the
     # service name, http://mcp-gate:4568). The JWKS, the revocation feed and the discovery
     # documents are fetched from it; tokens must still carry iss == issuer. Empty = issuer.

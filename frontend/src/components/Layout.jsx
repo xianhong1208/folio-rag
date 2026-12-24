@@ -21,7 +21,9 @@ function UserBadge() {
     )
   }
   const scopes = (session.scopes || []).join(' ') || 'no scopes'
-  const tip = `Token ${session.jti_prefix || '?'} · ${scopes} · expires ${expiresIn(session.expires_at)}`
+  const tip = session.api_key
+    ? `API key ${session.api_key} · ${scopes} · session expires ${expiresIn(session.expires_at)}`
+    : `Token ${session.jti_prefix || '?'} · ${scopes} · expires ${expiresIn(session.expires_at)}`
   return (
     <div className="user-badge" title={tip}>
       <span className="dot ok" />

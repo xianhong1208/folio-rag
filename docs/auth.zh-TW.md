@@ -1,10 +1,75 @@
-# 驗證、資料夾歸屬、撤銷與工具核准
+# 登入、資料夾歸屬、撤銷與工具核准
 
 [English](auth.md)
 
+## 登入方式
+
+`auth.enabled: true` 時,Folio 用下面一種或兩種方式檢查 `/mcp`、REST API 與主控台的每個呼叫者：
+
+| 方式 | 設定 | 適合誰 | 資料夾擁有者 | 管理員 |
+|---|---|---|---|---|
+| **OAuth 2.1 / OIDC issuer 的 access token**:MCP Gate、Keycloak、Microsoft Entra ID、Auth0、Authentik 等 | `auth.issuer`(`MCP_GATE_URL`)、`auth.audience`(`FOLIO_AUDIENCE`) | 多人，以及用 OAuth 登入的 MCP 用戶端 | 那個人:`sub:<sub>` | `rag:admin` scope,或你指定的角色、群組 claim |
+| **API key** | `FOLIO_API_KEYS` | 一個人或一支程式，不必架 OAuth 伺服器 | 那把 key:`key:<名稱>` | 一律是 |
+
+兩種可以同時開(例如人用 Keycloak 登入，備份程式用一把 key):Bearer 值等於某把設定的 key,就當成那把 key;其他的都當成 issuer 發的 token 檢查。只用 API key 時設 `MCP_GATE_URL=`(空值)。兩種都沒有，Folio 不會啟動。`auth.enabled: false` 則不需登入，每個人都是管理員。
+
+MCP Gate 只是其中一種 issuer。[撤銷清單](#token-撤銷)與[工具核准、存取規則與配額](#工具核准與存取規則)只有 MCP Gate 提供;用其他 issuer 時這兩項保持關閉。
+
+### OIDC 或 OAuth 2.1 issuer
+
+- **Issuer。** `auth.issuer` 是 issuer 網址，要和 token 的 `iss` claim 一字不差:MCP Gate 是 `http://localhost:4568`,Keycloak 是 `https://sso.example.com/realms/<realm>`,Entra ID 是 `https://login.microsoftonline.com/<tenant id>/v2.0`,Auth0 是 `https://<tenant>.auth0.com/`(token 的 `iss` 結尾有沒有 `/` 都接受)。環境變數名稱仍是 `MCP_GATE_URL`。
+- **簽章金鑰。** Folio 讀 `{issuer}/.well-known/openid-configuration`,從其中的 `jwks_uri` 取金鑰;issuer 沒有這份文件時(較舊的 MCP Gate),改用 `{issuer}/.well-known/jwks.json`。金鑰在收到第一個 token 時才查，不在啟動時查，所以 Folio 可以比 issuer 先啟動。設了 `auth.internal_url` 時兩者都從那裡取，而落在公開 issuer 網址底下的 `jwks_uri` 也改從內部網址取。
+- **演算法。** `auth.algorithms` 列出接受的簽章演算法，預設 `[RS256, ES256]`。只能用非對稱演算法(RS、PS、ES);`none` 與 HS256/384/512 會讓啟動失敗。
+- **Audience。** token 的 `aud` 必須包含 `auth.audience`(預設是 Folio 的 MCP 網址),發給其他服務的 token 會得到 401 `wrong_audience`。多數供應商要另外設定:Keycloak 要加 audience mapper(見下方),Entra ID 要為 Folio 建一個 app registration 並設定 Application ID URI,Auth0 要建一個 identifier 等於 Folio audience 的 API。
+- **Subject。** 資料夾屬於 token 的 `sub`。`sub` 只在同一個 issuer 裡唯一：換 issuer(例如從 MCP Gate 換到 Keycloak)後，每個人看到的資料夾清單都是空的。要搬資料夾請用 [`export-folder` / `import-folder --owner`](backup.zh-TW.md)。
+- **不透明(opaque)token 不能用。** Folio 離線驗證 token,所以 token 必須是 JWT。Google 的 access token 是不透明的，不能當 `/mcp` 的 issuer;請透過 Keycloak、Auth0 這類會發 JWT 的供應商接 Google。
+- **自建 CA。** issuer 走 HTTPS 且用自己的 CA 時，把 `SSL_CERT_FILE` 指向含有該 CA 的憑證檔。
+- **MCP 用戶端。** `/.well-known/oauth-protected-resource/mcp` 會寫出 issuer,支援 MCP 授權規格的用戶端自己就找得到登入頁。issuer 要讓用戶端能註冊(dynamic client registration 或 client ID metadata document),不然就要替它先註冊好 client。MCP Gate 兩種都支援;Keycloak 請看它的 client registration policies。
+
+### 用角色或群組給管理權限
+
+`rag:admin`(`auth.console.admin_scope`)可以修改主控台的全域設定。多數身分供應商用角色或群組表達權限，要改用它們給管理權限，設定：
+
+```yaml
+# config/auth.yaml
+auth:
+  console:
+    admin_claim: realm_access.roles     # 角色在 token 裡的位置
+    admin_values: [folio-admin]         # 有其中任何一個就是管理員
+```
+
+`admin_claim` 是 token claims 裡的路徑：用點往下一層(`realm_access.roles`、`resource_access.folio.roles`);如果有某個 claim 的名稱剛好就是整條路徑，先讀它(Auth0 的 `https://example.com/roles`)。值可以是清單(含有 `admin_values` 任一個就是管理員)或字串(等於其中一個就是)。常見路徑:Keycloak realm role 是 `realm_access.roles`,Keycloak client role 是 `resource_access.<client>.roles`,Entra ID app role 是 `roles`,群組是 `groups`。scope 照樣有效。沒設 `admin_claim` 時只看 scope;設了 `admin_claim` 卻沒有 `admin_values`,啟動會失敗。檢查在主控台登入時進行,session 會記住結果。
+
+### API key
+
+```bash
+# .env(只從環境變數讀：寫在設定檔裡的 key 不會被讀取)
+FOLIO_API_KEYS=ops:3pT0yH...,ci-backup:Qm8xVr...
+```
+
+- 每一筆是 `<名稱>:<key>`,用逗號分隔。名稱是 1 到 64 個英文字母、數字、`_` 或 `-`;key 至少 32 個字元，不含空白與逗號。可以用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 產生。格式不對會讓啟動失敗，訊息只寫是哪一筆，不會印出 key。
+- **每把 key 都是管理員。** 和其他人一樣只碰得到自己的資料夾：它建立的資料夾擁有者是 `key:<名稱>`,存在 `storage/key_<名稱>/`。兩把 key 看不到彼此的資料夾，名為 `ops` 的 key 也不是 `sub` 為 `ops` 的那個人。
+- 在 `/mcp` 與 REST API 把 key 當 Bearer token 用(`Authorization: Bearer <key>`,例如 `claude mcp add --transport http folio http://127.0.0.1:5039/mcp --header "Authorization: Bearer <key>"`),或貼到主控台的登入頁。
+- key 沒有到期時間，也沒有撤銷清單：要停用就從 `FOLIO_API_KEYS` 拿掉並重新啟動。用某把 key 登入的主控台 session,在那把 key 被拿掉或換掉時就會失效。key 用固定時間比對，不寫進 log、不回傳;log 裡只會出現 `key:<名稱>`。
+- 只用 API key 時,Folio 不會寫出任何授權伺服器，支援 OAuth 的用戶端不會跳出登入，要自己帶 header。
+
+### Keycloak
+
+1. **為 Folio 建 client。** 在你的 realm 裡 *Clients → Create client*:client ID `folio`,OpenID Connect。依需要開啟流程(人與 MCP 用戶端用 *Standard flow*;程式用 *Service accounts*)。
+2. **加 audience mapper。** 沒有它,Keycloak 的 access token 只會帶 `aud: account`,Folio 會回 401 `wrong_audience`。*Clients → folio → Client scopes → folio-dedicated → Configure a new mapper → Audience*:*Included Custom Audience* 填 Folio 的 audience(`FOLIO_AUDIENCE`,例如 `https://folio.example.com/mcp`),打開 *Add to access token*。
+3. **管理員角色。** *Realm roles → Create role* 建 `folio-admin`,指派給要當管理員的人(或 service account)。
+4. **Folio:**
+   ```bash
+   # .env
+   MCP_GATE_URL=https://sso.example.com/realms/<realm>
+   FOLIO_AUDIENCE=https://folio.example.com/mcp
+   ```
+   並在 `config/auth.yaml` 設 `auth.console.admin_claim: realm_access.roles` 與 `admin_values: [folio-admin]`。
+5. **確認。** 取得 token(service account 用 `curl -d grant_type=client_credentials -d client_id=folio -d client_secret=... https://sso.example.com/realms/<realm>/protocol/openid-connect/token`),`curl -H "Authorization: Bearer <access_token>" http://127.0.0.1:5039/api/folders/` 應回 200;把 token 貼到主控台登入頁，有指派角色時會顯示 *admin*。Keycloak 預設用 RS256 簽章,ES256 也可以。
+
 ## 資料夾歸屬
 
-資料夾屬於**一個人** —— 也就是 token 所發給的那位 MCP Gate 使用者 —— 而不是某一把 token。擁有者 key 是 token 的 `sub` claim,存成 `sub:<sub>`(`Folders.user_token`;檔案放在 `storage/sub_<sub>/<folder>/`)。MCP Gate 在 `sub` 放的是:
+資料夾屬於**一個人** —— 也就是 token 所發給的那位使用者 —— 而不是某一把 token。擁有者 key 是 token 的 `sub` claim,存成 `sub:<sub>`(`Folders.user_token`;檔案放在 `storage/sub_<sub>/<folder>/`)。用 [API key](#api-key) 建立的資料夾屬於那把 key,`key:<名稱>`。MCP Gate 在 `sub` 放的是:
 
 | Token | `sub` | 誰看得到這些資料夾 |
 |-------|-------|--------------------|

@@ -178,6 +178,12 @@ lets Folio fetch the keys by the service name).
 **MCP Gate elsewhere:** set `MCP_GATE_URL` to its `OAUTH_ISSUER` and leave `MCP_GATE_INTERNAL_URL`
 empty, as long as that address is reachable from the container.
 
+**Without MCP Gate:** set `MCP_GATE_URL` to another OIDC issuer (for example
+`https://sso.example.com/realms/<realm>` for Keycloak) and `FOLIO_AUDIENCE` to the audience its tokens
+carry; or set `MCP_GATE_URL=` (empty) and `FOLIO_API_KEYS=<name>:<key>` in `.env` for API keys only.
+The compose file passes an empty `MCP_GATE_URL` through as empty. See
+[Ways to sign in](auth.md#ways-to-sign-in), with a Keycloak walk-through.
+
 **Revocation feed:** without it, a token revoked in MCP Gate keeps working in Folio until it expires.
 Set it up as in [Authentication, Token revocation](auth.md#token-revocation), and put
 `FOLIO_REVOCATION_ENABLED`, `FOLIO_REVOCATION_CLIENT_ID` and `FOLIO_REVOCATION_CLIENT_SECRET` in `.env`.

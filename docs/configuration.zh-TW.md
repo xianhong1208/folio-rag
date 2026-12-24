@@ -8,7 +8,7 @@
 | 檔案 | 內容 |
 |---|---|
 | `config/database.yaml` | `database`:連線、連線池、資料保留天數、備份 |
-| `config/auth.yaml` | `auth`:MCP Gate 的 issuer 與 audience、scope、主控台登入、revocation feed、工具核准 |
+| `config/auth.yaml` | `auth`:token issuer(MCP Gate 或 OIDC)與 audience、演算法、scope、主控台登入與管理員角色、revocation feed、工具核准 |
 | `config/models.yaml` | `rag.profile`,以及各模型跑在哪:`rag.embedding`、`rag.llm`、`rag.contextual_llm`、`rag.rerank`、`rag.asr`、`rag.parsing` |
 | `config/mcp.yaml` | `app.tool_prefix`、`auth.dynamic_tools`(每個資料夾一個工具)、`modules.enabled` |
 | `config/retrieval.yaml` | `rag.indexing`、`rag.chunking`、`rag.contextual_retrieval`、`rag.vector_store`、`rag.retrieval`(含 `segmenter`) |
@@ -28,7 +28,8 @@
 |---|---|---|
 | `DATABASE_URL` | `database.url` | `postgresql://postgres:CHANGE_ME@localhost:5432/folio` |
 | `DATABASE_PORT` | `database.port`(只在 URL 沒寫 port 時使用) | 空 |
-| `MCP_GATE_URL` | `auth.issuer` | `http://localhost:4568` |
+| `MCP_GATE_URL` | `auth.issuer`:token 的 issuer,MCP Gate 或 OIDC 供應商;空值 = 只用 API key | `http://localhost:4568` |
+| `FOLIO_API_KEYS` | 具名的管理員 API key,`<名稱>:<key>,...`(只從環境變數讀，見 [API key](auth.zh-TW.md#api-key)) | 空 |
 | `FOLIO_AUDIENCE` | `auth.audience` | `http://127.0.0.1:5039/mcp` |
 | `MCP_GATE_INTERNAL_URL` | `auth.internal_url`：issuer 位址在這裡連不到時，Folio 改從這個位址抓 MCP Gate 的金鑰與撤銷清單（Docker Compose：`http://mcp-gate:4568`）；權杖仍拿 `auth.issuer` 比對 | 空(= issuer) |
 | `FOLIO_REVOCATION_ENABLED`、`FOLIO_REVOCATION_CLIENT_ID`、`FOLIO_REVOCATION_CLIENT_SECRET` | `auth.revocation.*` | `false`、空、空 |
@@ -59,11 +60,13 @@ Docker 映像檔自己的 `models.yaml` 還會讀幾個變數（模型名稱、�
 | `database.backup.{dir,enabled,interval_hours,keep,pg_bin_dir}` | `backups`、`false`、`24`、`7`、PATH | `main.py backup` 寫出封存檔的位置,以及伺服器自己的備份排程(預設關閉)與保留份數,見[備份與還原](backup.zh-TW.md)。 |
 | `database.backup.folder_import_max_mb` | `2048` | console **Import** 接受的資料夾封存檔上限(MB);上傳以串流寫入,一超過就回 413,見[在 console 裡](backup.zh-TW.md#在-console-裡)。 |
 | `FOLIO_INDEXING_CONCURRENCY`、`FOLIO_PER_FILE_TIMEOUT_SECONDS`、`FOLIO_JOB_TIMEOUT_SECONDS` | 取自 `rag.indexing` | 索引上限的執行期覆寫。改名前的 `RAG_*` 舊名仍可用,但會記一筆 deprecation 警告。 |
-| `auth.enabled` / `MCP_GATE_URL` / `FOLIO_AUDIENCE` | `true` / MCP Gate 位址 / 本伺服器 `/mcp` URL | 對 MCP Gate 做 OAuth 2.1 驗證(`auth.issuer`、`auth.audience`)。 |
+| `auth.enabled` / `MCP_GATE_URL` / `FOLIO_AUDIENCE` | `true` / MCP Gate 位址 / 本伺服器 `/mcp` URL | 對 issuer 驗證 token(`auth.issuer`、`auth.audience`):MCP Gate 或任何 OIDC 供應商，見[登入方式](auth.zh-TW.md#登入方式)。 |
+| `auth.algorithms` | `[RS256, ES256]` | 接受的 token 簽章演算法，只能是非對稱演算法(`none` 與 HS* 會讓啟動失敗)。 |
 | `auth.console.session_hours` | `8` | 主控台 session 最長時數(token 到期時也會一併結束)。 |
 | `auth.console.session_secret` | *(自動產生)* | 簽 session cookie 的金鑰,可用 `${ENV_VAR}`。未設定時會產生一次並存到 `storage/.console_session_secret`(已 gitignore),重啟後 session 仍有效。 |
 | `auth.console.secure_cookie` | `auto` | Cookie 的 `Secure` 旗標:`auto` = 只在 https 時加上;放在 TLS 終結的 proxy 後面時設 `true`。 |
 | `auth.console.admin_scope` | `rag:admin` | 解鎖主控台全域設定的 scope。 |
+| `auth.console.admin_claim` / `admin_values` | 空 / `[]` | 也用角色或群組 claim 給管理權限，例如 `realm_access.roles` / `[folio-admin]`,見[用角色或群組給管理權限](auth.zh-TW.md#用角色或群組給管理權限)。 |
 | `auth.revocation.*` | 停用 | MCP Gate revocation feed,讓被撤銷的 token 在到期前就失效——見 [Token 撤銷](auth.zh-TW.md#token-撤銷)。 |
 | `auth.tool_policy.*` | 停用 | 在 `/mcp` 執行 MCP Gate 的工具核准與存取規則(使用撤銷 feed 的 client)——見 [工具核准與存取規則](auth.zh-TW.md#工具核准與存取規則)。 |
 | `rag.embedding.{model,dimension}`、`EMBEDDING_BASE_URL` | `intfloat/multilingual-e5-large`、`1024`、`:7075/v1` | embedding 模型;`dimension` **必須**等於模型實際輸出維度。 |

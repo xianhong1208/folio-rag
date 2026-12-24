@@ -1,16 +1,21 @@
-"""Resource-server side of OAuth 2.1: verify MCP Gate access tokens.
+"""Resource-server side of OAuth 2.1: verify access tokens and API keys.
 
-Folio never issues tokens. It trusts one authorization server (MCP Gate),
-fetches its JWKS once and verifies every bearer token OFFLINE. Two consumers use this
-module:
+Folio never issues tokens. It trusts one authorization server (MCP Gate, or any OIDC
+provider such as Keycloak, Entra ID or Auth0), finds its signing keys through OIDC
+discovery (``{issuer}/.well-known/openid-configuration`` -> ``jwks_uri``, falling back to
+``{issuer}/.well-known/jwks.json``) and verifies every bearer token OFFLINE (RS256 and
+ES256 by default; ``none`` and HS* are never accepted). Named admin API keys
+(``FOLIO_API_KEYS``, src/auth/api_keys.py) work next to it, or alone. Two consumers use
+this module:
 
-- The REST API + MCP tool filter go through ``McpGateTokenVerifier`` (PyJWT-based),
-  registered via ``set_token_verifier``; they only rely on the ``TokenVerifyResult``
-  shape and the ``async verify(token)`` contract.
+- The REST API + MCP tool filter go through ``FolioTokenVerifier`` (API keys, then the
+  PyJWT-based ``McpGateTokenVerifier``), registered via ``set_token_verifier``; they only
+  rely on the ``TokenVerifyResult`` shape and the ``async verify(token)`` contract.
 - The FastMCP ``/mcp`` transport uses ``build_auth_provider`` (FastMCP's
   ``RemoteAuthProvider`` + ``JWTVerifier``), which also publishes
   ``/.well-known/oauth-protected-resource/mcp`` so OAuth-capable MCP clients can
-  discover where to sign in.
+  discover where to sign in. With API keys only there is no authorization server to
+  name, so nothing is published.
 
 Both also consult MCP Gate's revocation feed (``src/auth/revocation.py``) when
 ``auth.revocation`` is enabled, so a token revoked in MCP Gate stops working here
@@ -25,6 +30,8 @@ from typing import Optional
 
 import jwt
 
+from src.auth.api_keys import ApiKeys, load_api_keys, owner_key_for_name
+from src.auth.jwks import JwksResolver
 from src.auth.revocation import REVOKED, check_revoked
 from src.log import get_auth_logger
 
@@ -44,10 +51,22 @@ class TokenVerifyResult:
     # Machine-readable failure reason (e.g. "token_expired", "wrong_audience"),
     # set by the offline verifier so callers can explain a rejection.
     error_code: Optional[str] = None
+    # The verified token's claims (None for an API key): the console reads the admin
+    # role claim from them.
+    claims: Optional[dict] = None
+    # The name of the API key the token is (None for a JWT). Such a caller is an admin and
+    # owns its folders as ``key:<name>``.
+    api_key: Optional[str] = None
 
 
 # Where the FastMCP app serves MCP (app.py mounts it at the root; its transport path is /mcp)
 MCP_PATH = "/mcp"
+
+# Signature algorithms a token may use: asymmetric only. ``none`` and the HS* family (a
+# shared secret, which a resource server must never hold) are refused at startup.
+ASYMMETRIC_ALGORITHMS = frozenset({
+    "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"})
+DEFAULT_ALGORITHMS = ("RS256", "ES256")
 
 
 @dataclass(frozen=True)
@@ -59,6 +78,8 @@ class AuthSettings:
     required_scopes: list[str] = field(default_factory=list)
     # auth.internal_url: where this server reaches MCP Gate, when not at the issuer URL
     internal_url: Optional[str] = None
+    # auth.algorithms: token signature algorithms accepted (asymmetric only)
+    algorithms: tuple[str, ...] = DEFAULT_ALGORITHMS
 
     @property
     def fetch_base(self) -> str:
@@ -68,13 +89,38 @@ class AuthSettings:
         return self.internal_url or self.issuer
 
     @property
+    def accepted_issuers(self) -> list[str]:
+        """``iss`` values accepted: the issuer with and without a trailing slash (``issuer`` is
+        stored without one; Auth0, for one, writes it with one)."""
+        return [self.issuer, self.issuer + "/"]
+
+    @property
+    def discovery_url(self) -> str:
+        """The issuer's OIDC discovery document, fetched from ``fetch_base``."""
+        return f"{self.fetch_base}/.well-known/openid-configuration"
+
+    @property
     def jwks_uri(self) -> str:
-        """JWKS endpoint published by the issuer (MCP Gate), fetched from ``fetch_base``."""
+        """The fallback JWKS endpoint (MCP Gate's), used when the issuer has no OIDC
+        discovery document; fetched from ``fetch_base``."""
         return f"{self.fetch_base}/.well-known/jwks.json"
 
 
+def _algorithms_from_config(auth) -> tuple[str, ...]:
+    raw = getattr(auth, "algorithms", None) or DEFAULT_ALGORITHMS
+    algs = tuple(str(a).strip() for a in raw if str(a).strip())
+    bad = [a for a in algs if a not in ASYMMETRIC_ALGORITHMS]
+    if bad or not algs:
+        raise RuntimeError(
+            f"auth.algorithms: {bad or 'empty'} not accepted; use asymmetric algorithms only "
+            f"({', '.join(sorted(ASYMMETRIC_ALGORITHMS))})")
+    return algs
+
+
 def settings_from_config(config) -> Optional[AuthSettings]:
-    """Return the effective auth settings for ``config.auth``, or None when disabled.
+    """Return the effective OIDC settings for ``config.auth``, or None when there is no
+    issuer to trust: auth disabled, or API keys only (``auth.issuer`` empty and
+    ``FOLIO_API_KEYS`` set).
 
     Mirrors Morphyard's ``resolve_auth_settings``: audience defaults to the server's own
     MCP URL (``http://<host>:<port>/mcp``) when left empty in config.
@@ -83,11 +129,14 @@ def settings_from_config(config) -> Optional[AuthSettings]:
     if auth is None or not getattr(auth, "enabled", False):
         return None
 
-    issuer = getattr(auth, "issuer", None)
+    issuer = str(getattr(auth, "issuer", None) or "").strip()
     if not issuer:
+        if load_api_keys() is not None:
+            return None  # API keys only
         raise RuntimeError(
-            "auth.issuer is required when auth.enabled is true "
-            "(set it to the MCP Gate base URL)"
+            "auth.enabled is true but there is nothing to check callers against: set "
+            "auth.issuer to the MCP Gate or OIDC issuer URL, or set FOLIO_API_KEYS "
+            "(docs/auth.md)"
         )
 
     server = getattr(config, "server", None)
@@ -112,6 +161,7 @@ def settings_from_config(config) -> Optional[AuthSettings]:
         audience=audience,
         required_scopes=required_scopes,
         internal_url=internal_url,
+        algorithms=_algorithms_from_config(auth),
     )
 
 
@@ -154,7 +204,7 @@ def _error_code(exc: Exception) -> str:
 
 
 class McpGateTokenVerifier:
-    """Offline RS256 JWT verifier for MCP Gate access tokens.
+    """Offline JWT verifier for access tokens of the trusted issuer (MCP Gate or OIDC).
 
     Its contract is ``async verify(token) -> TokenVerifyResult``; the REST
     dependencies and the MCP tool filter rely on nothing else.
@@ -167,23 +217,30 @@ class McpGateTokenVerifier:
 
     def __init__(self, settings: AuthSettings):
         self._settings = settings
-        # PyJWKClient caches fetched keys internally; keep one instance alive.
-        self._jwk_client = jwt.PyJWKClient(settings.jwks_uri)
+        self._resolver = JwksResolver(settings)
+        # Created on first use, once the JWKS URL is known (OIDC discovery). PyJWKClient
+        # caches fetched keys internally; keep one instance alive.
+        self._jwk_client: Optional[jwt.PyJWKClient] = None
         logger.info(
-            f"McpGateTokenVerifier initialized: jwks_uri={settings.jwks_uri} "
-            f"audience={settings.audience}"
+            f"Token verifier initialized: issuer={settings.issuer} "
+            f"audience={settings.audience} algorithms={','.join(settings.algorithms)}"
         )
 
+    def _client(self):
+        if self._jwk_client is None:
+            self._jwk_client = jwt.PyJWKClient(self._resolver.resolve())
+        return self._jwk_client
+
     def _verify_sync(self, token: str) -> TokenVerifyResult:
-        """Blocking RS256 verification (runs in a thread)."""
+        """Blocking verification (runs in a thread)."""
         try:
-            signing_key = self._jwk_client.get_signing_key_from_jwt(token)
+            signing_key = self._client().get_signing_key_from_jwt(token)
             claims = jwt.decode(
                 token,
                 signing_key.key,
-                algorithms=["RS256"],
+                algorithms=list(self._settings.algorithms),
                 audience=self._settings.audience,
-                issuer=self._settings.issuer,
+                issuer=self._settings.accepted_issuers,
                 options={"require": ["exp"]},
             )
         except jwt.PyJWTError as e:
@@ -211,6 +268,7 @@ class McpGateTokenVerifier:
             scopes=scopes,
             expires_at=claims.get("exp"),
             jti=str(jti) if jti else None,
+            claims=claims,
         )
 
     async def verify(self, token: str) -> TokenVerifyResult:
@@ -231,37 +289,72 @@ class McpGateTokenVerifier:
         return result
 
 
+class FolioTokenVerifier:
+    """REST / console / tool-list verifier: an API key, else a JWT of the trusted issuer.
+
+    ``jwt_verifier`` is None with API keys only; ``api_keys`` is None without them. An
+    API key result carries the admin scope and every required scope, no claims and no
+    expiry; it never goes through the revocation list (keys are not MCP Gate tokens).
+    """
+
+    def __init__(self, *, jwt_verifier: Optional[McpGateTokenVerifier],
+                 api_keys: Optional[ApiKeys], admin_scope: str = "rag:admin",
+                 required_scopes: Optional[list[str]] = None):
+        self.jwt_verifier = jwt_verifier
+        self.api_keys = api_keys
+        self._key_scopes = sorted({admin_scope, *(required_scopes or [])})
+
+    async def verify(self, token: str) -> TokenVerifyResult:
+        name = self.api_keys.match(token) if self.api_keys is not None else None
+        if name is not None:
+            return TokenVerifyResult(valid=True, user_name=owner_key_for_name(name),
+                                     scopes=list(self._key_scopes), api_key=name)
+        if self.jwt_verifier is None:
+            return TokenVerifyResult(valid=False, error="not a valid API key",
+                                     error_code="invalid_api_key")
+        return await self.jwt_verifier.verify(token)
+
+
 def build_auth_provider(config):
     """Return the FastMCP auth provider for ``config.auth``, or None when disabled.
 
-    Mirrors Morphyard: a ``RemoteAuthProvider`` wrapping a ``JWTVerifier`` that validates
-    RS256 tokens against the issuer's JWKS. This governs the FastMCP ``/mcp`` transport
-    and publishes the RFC 9728 protected-resource metadata.
+    With an issuer: a ``RemoteAuthProvider`` around ``FolioMcpVerifier`` (API keys, then
+    FastMCP's ``JWTVerifier`` per accepted algorithm, against the discovered JWKS). It
+    governs the FastMCP ``/mcp`` transport and publishes the RFC 9728 protected-resource
+    metadata naming the issuer. With API keys only: the verifier alone (no metadata, as
+    there is no authorization server to send clients to).
     """
-    settings = settings_from_config(config)
-    if settings is None:
+    auth = getattr(config, "auth", None)
+    if auth is None or not getattr(auth, "enabled", False):
         logger.warning("Authentication is DISABLED - every client can call the tools")
         return None
+    settings = settings_from_config(config)
+    api_keys = load_api_keys()
 
     # Imported lazily so a disabled-auth deployment need not import FastMCP auth stack.
     from fastmcp.server.auth import RemoteAuthProvider
 
-    from src.auth.fastmcp_verifier import RevocationAwareJWTVerifier
+    from src.auth.fastmcp_verifier import FolioMcpVerifier
 
+    console = getattr(auth, "console", None)
+    verifier = FolioMcpVerifier(
+        settings=settings,
+        api_keys=api_keys,
+        admin_scope=getattr(console, "admin_scope", None) or "rag:admin",
+        required_scopes=list(getattr(auth, "required_scopes", None) or []),
+    )
+    keys_note = f" api_keys={','.join(api_keys.names)}" if api_keys else ""
+    if settings is None:
+        logger.info(f"Authentication enabled: API keys only{keys_note}")
+        return verifier
     provider = RemoteAuthProvider(
-        # JWTVerifier + the revocation list (a no-op while auth.revocation is disabled).
-        token_verifier=RevocationAwareJWTVerifier(
-            jwks_uri=settings.jwks_uri,
-            issuer=settings.issuer,
-            audience=settings.audience,
-            required_scopes=settings.required_scopes,
-        ),
+        token_verifier=verifier,
         # A plain string is published as-is; AnyHttpUrl would add a trailing slash that mcp 2 clients
         # reject as an issuer mismatch (RFC 8414 3.3 compares issuers as exact strings).
         authorization_servers=[settings.issuer],
         base_url=settings.base_url,
     )
     logger.info(
-        f"Authentication enabled: issuer={settings.issuer} audience={settings.audience}"
+        f"Authentication enabled: issuer={settings.issuer} audience={settings.audience}{keys_note}"
     )
     return provider

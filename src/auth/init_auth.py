@@ -1,56 +1,74 @@
-
 """Authentication system initialization.
 
-Builds the offline MCP Gate token verifier (RS256 JWT checked against the issuer's
-JWKS) and registers it via ``set_token_verifier``, where the REST auth dependency and
-the MCP tool filter pick it up. The admin console reuses the same verifier.
+Builds the token verifier and registers it via ``set_token_verifier``, where the REST
+auth dependency and the MCP tool filter pick it up; the admin console reuses it. It
+accepts the named API keys in ``FOLIO_API_KEYS`` (src/auth/api_keys.py) and, when
+``auth.issuer`` is set, JWTs of that issuer checked offline against its JWKS (MCP Gate
+or any OIDC provider). Either one alone is enough.
 
 Also builds MCP Gate's revocation list (``auth.revocation``); app.py's lifespan runs
 its poller via ``revocation_lifespan``.
 """
 
 from src.log import get_api_logger
+from src.auth.api_keys import ENV_VAR, load_api_keys, set_api_keys
 from src.auth.console_session import build_console_auth, set_console_auth
 from src.auth.dependencies import set_token_verifier
-from src.auth.mcp_gate_auth import McpGateTokenVerifier, settings_from_config
+from src.auth.mcp_gate_auth import FolioTokenVerifier, McpGateTokenVerifier, settings_from_config
 from src.auth.revocation import build_revocation_list, set_revocation_list
 
 api_logger = get_api_logger()
 
 
 def initialize_auth_system(config):
-    """Initialize authentication — verify MCP Gate OAuth 2.1 access tokens offline."""
+    """Initialize authentication: API keys and/or offline OAuth 2.1 / OIDC access tokens."""
 
     auth_config = getattr(config, "auth", None)
     auth_enabled = getattr(auth_config, "enabled", False) if auth_config else False
 
     if not auth_enabled:
         api_logger.info("Authentication system is disabled")
+        if load_api_keys() is not None:
+            api_logger.warning(f"{ENV_VAR} is set but auth.enabled is false: the keys are not used")
+        set_api_keys(None)
         set_revocation_list(None)
         # Console runs in open (dev) mode; build_console_auth logs the warning.
         set_console_auth(build_console_auth(config))
         return
 
-    # Resolve settings (issuer/audience/scopes). Raises clearly if issuer is missing.
+    api_keys = load_api_keys()
+    set_api_keys(api_keys)
+    # Resolve settings (issuer/audience/scopes); None with API keys only. Raises clearly
+    # when there is neither an issuer nor a key.
     settings = settings_from_config(config)
-    if settings is None:
-        # settings_from_config only returns None when auth is disabled, already handled.
-        return
 
-    api_logger.info(
-        f"Initializing MCP Gate authentication "
-        f"(issuer: {settings.issuer}, audience: {settings.audience}, "
-        f"jwks: {settings.jwks_uri})"
-    )
+    jwt_verifier = None
+    if settings is not None:
+        api_logger.info(
+            f"Initializing token authentication "
+            f"(issuer: {settings.issuer}, audience: {settings.audience}, "
+            f"keys: {settings.discovery_url}, fallback {settings.jwks_uri})"
+        )
+        # The feed is polled at the address this server reaches MCP Gate by (auth.internal_url)
+        _init_revocation(config, settings.fetch_base)
+        jwt_verifier = McpGateTokenVerifier(settings)
+    else:
+        set_revocation_list(None)
+    if api_keys is not None:
+        api_logger.info(f"API keys: {len(api_keys)} ({', '.join(api_keys.names)}), each an admin")
 
-    # The feed is polled at the address this server reaches MCP Gate by (auth.internal_url)
-    _init_revocation(config, settings.fetch_base)
-
-    verifier = McpGateTokenVerifier(settings)
+    console = getattr(auth_config, "console", None)
+    verifier = FolioTokenVerifier(
+        jwt_verifier=jwt_verifier, api_keys=api_keys,
+        admin_scope=getattr(console, "admin_scope", None) or "rag:admin",
+        required_scopes=list(getattr(auth_config, "required_scopes", None) or []))
     set_token_verifier(verifier)
-    # Admin console login reuses the same offline verifier for the pasted PAT.
+    # Admin console login reuses the same verifier for the pasted token or key.
     set_console_auth(build_console_auth(config, verifier=verifier))
-    api_logger.success("MCP Gate authentication system initialized (offline RS256 JWT)")
+    api_logger.success(
+        "Authentication initialized: "
+        + " + ".join(p for p in ("OIDC/OAuth tokens" if settings else "",
+                                 "API keys" if api_keys else "") if p))
 
 
 def _init_revocation(config, issuer: str) -> None:

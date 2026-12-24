@@ -1,10 +1,75 @@
-# Authentication, folder ownership, revocation and tool approvals
+# Sign-in, folder ownership, revocation and tool approvals
 
 [繁體中文](auth.zh-TW.md)
 
+## Ways to sign in
+
+Folio checks every caller of `/mcp`, the REST API and the console (with `auth.enabled: true`) in one or both of these ways:
+
+| Way | Set | Who it is for | Folder owner | Admin |
+|---|---|---|---|---|
+| **Access tokens of an OAuth 2.1 / OIDC issuer**: MCP Gate, Keycloak, Microsoft Entra ID, Auth0, Authentik, ... | `auth.issuer` (`MCP_GATE_URL`), `auth.audience` (`FOLIO_AUDIENCE`) | People, and MCP clients that sign in with OAuth | the person: `sub:<sub>` | the `rag:admin` scope, or a role or group claim you name |
+| **API keys** | `FOLIO_API_KEYS` | One person or a script, without an OAuth server | the key: `key:<name>` | always |
+
+Both can be on at once (a backup script with a key while people sign in through Keycloak): a bearer value that equals a configured key is that key; anything else is checked as a token of the issuer. Set `MCP_GATE_URL=` (empty) for API keys only. With neither, Folio refuses to start. With `auth.enabled: false` nobody signs in and everyone is an admin.
+
+MCP Gate is one issuer among others. Only it adds the [revocation feed](#token-revocation) and [tool approvals, access rules and quotas](#tool-approvals-and-access-rules); with another issuer leave those two off.
+
+### An OIDC or OAuth 2.1 issuer
+
+- **Issuer.** `auth.issuer` is the issuer URL exactly as the tokens' `iss` claim: `http://localhost:4568` for MCP Gate, `https://sso.example.com/realms/<realm>` for Keycloak, `https://login.microsoftonline.com/<tenant id>/v2.0` for Entra ID, `https://<tenant>.auth0.com/` for Auth0 (a token's `iss` is accepted with or without a trailing `/`). The variable is still called `MCP_GATE_URL`.
+- **Signing keys.** Folio reads `{issuer}/.well-known/openid-configuration` and fetches the keys from its `jwks_uri`. When the issuer has no such document (an older MCP Gate), it uses `{issuer}/.well-known/jwks.json`. The keys are looked up on the first token, not at startup, so Folio may start before the issuer. With `auth.internal_url` set, both are fetched there, and a `jwks_uri` under the public issuer URL is fetched under the internal one.
+- **Algorithms.** `auth.algorithms` lists the signature algorithms accepted: `[RS256, ES256]` by default. Only asymmetric algorithms (RS, PS, ES) are allowed; `none` and HS256/384/512 stop the start.
+- **Audience.** The token's `aud` must contain `auth.audience` (Folio's MCP URL by default). A token for another service gets 401 `wrong_audience`. Most providers need a setting for this: Keycloak an audience mapper (below), Entra ID an app registration for Folio with an Application ID URI, Auth0 an API whose identifier is Folio's audience.
+- **Subject.** Folders belong to the token's `sub`. A `sub` is unique only within one issuer: switching issuers (MCP Gate to Keycloak) gives everyone new, empty folder lists. Move folders with [`export-folder` / `import-folder --owner`](backup.md).
+- **Opaque tokens do not work.** Folio checks tokens offline, so they must be JWTs. Google's access tokens are opaque, so Google cannot be the issuer for `/mcp`; use it through Keycloak, Auth0 or another provider that issues JWTs.
+- **A private CA.** For an issuer served over HTTPS with your own CA, point `SSL_CERT_FILE` at a bundle that includes it.
+- **MCP clients.** `/.well-known/oauth-protected-resource/mcp` names the issuer, so a client that supports the MCP authorization spec finds the sign-in page by itself. The issuer must let the client register (dynamic client registration or a client ID metadata document) or you register a client for it. MCP Gate does both; for Keycloak see its client registration policies.
+
+### Admin rights from a role or a group
+
+`rag:admin` (`auth.console.admin_scope`) unlocks the console's global settings. To give admin rights by role or group instead, as most identity providers express them, set:
+
+```yaml
+# config/auth.yaml
+auth:
+  console:
+    admin_claim: realm_access.roles     # where the roles are in the token
+    admin_values: [folio-admin]         # any one of these makes an admin
+```
+
+`admin_claim` is a path into the token's claims: dots go one level down (`realm_access.roles`, `resource_access.folio.roles`), and a claim whose own name is the whole path is read first (Auth0's `https://example.com/roles`). The value may be a list (an admin when it contains any of `admin_values`) or a string (an admin when it equals one). Common paths: Keycloak realm roles `realm_access.roles`, Keycloak client roles `resource_access.<client>.roles`, Entra ID app roles `roles`, groups `groups`. The scope keeps working next to it. Without `admin_claim` only the scope counts; `admin_claim` without `admin_values` stops the start. The check runs at console sign-in; the session remembers the result.
+
+### API keys
+
+```bash
+# .env (the environment only: a key in a config file is not read)
+FOLIO_API_KEYS=ops:3pT0yH...,ci-backup:Qm8xVr...
+```
+
+- Each entry is `<name>:<key>`, entries separated by commas. A name is 1 to 64 letters, digits, `_` or `-`; a key is at least 32 characters without spaces or commas. Make one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. A bad entry stops the start; the message names the entry, never the key.
+- **Every key is an admin.** It reaches only its own folders, like everyone else: folders it creates are owned by `key:<name>` and stored under `storage/key_<name>/`. Two keys never see each other's folders, and a key called `ops` is not the person whose `sub` is `ops`.
+- Use a key as a bearer token on `/mcp` (`Authorization: Bearer <key>`, for example `claude mcp add --transport http folio http://127.0.0.1:5039/mcp --header "Authorization: Bearer <key>"`) and on the REST API, or paste it on the console's sign-in page.
+- A key has no expiry and no revocation list: to stop one, remove it from `FOLIO_API_KEYS` and restart. Console sessions signed in with a key end when the key is removed or replaced. Keys are compared in constant time and never logged or returned; logs show `key:<name>`.
+- With API keys only, Folio names no authorization server: OAuth-capable clients do not offer a sign-in, they need the header.
+
+### Keycloak
+
+1. **A client for Folio.** In your realm, *Clients → Create client*: client ID `folio`, OpenID Connect. Turn on the flows your users need (*Standard flow* for MCP clients and people; *Service accounts* for scripts).
+2. **An audience mapper.** Keycloak's access tokens carry `aud: account` until you add one, and Folio answers 401 `wrong_audience`. *Clients → folio → Client scopes → folio-dedicated → Configure a new mapper → Audience*: *Included Custom Audience* = Folio's audience (`FOLIO_AUDIENCE`, e.g. `https://folio.example.com/mcp`), *Add to access token* on.
+3. **An admin role.** *Realm roles → Create role* `folio-admin`; assign it to the people (or the service account) who should be admins.
+4. **Folio:**
+   ```bash
+   # .env
+   MCP_GATE_URL=https://sso.example.com/realms/<realm>
+   FOLIO_AUDIENCE=https://folio.example.com/mcp
+   ```
+   and in `config/auth.yaml` set `auth.console.admin_claim: realm_access.roles` and `admin_values: [folio-admin]`.
+5. **Check it.** Get a token (for a service account: `curl -d grant_type=client_credentials -d client_id=folio -d client_secret=... https://sso.example.com/realms/<realm>/protocol/openid-connect/token`), then `curl -H "Authorization: Bearer <access_token>" http://127.0.0.1:5039/api/folders/` answers 200, and pasting the token on the console's sign-in page shows *admin* when the role is assigned. Keycloak signs with RS256 by default; ES256 works too.
+
 ## Folder ownership
 
-A folder belongs to a **person** — the MCP Gate user its token was issued to — not to one token. The owner key is the token's `sub` claim, stored as `sub:<sub>` (`Folders.user_token`; files live under `storage/sub_<sub>/<folder>/`). What MCP Gate puts in `sub`:
+A folder belongs to a **person** — the user its token was issued to — not to one token. The owner key is the token's `sub` claim, stored as `sub:<sub>` (`Folders.user_token`; files live under `storage/sub_<sub>/<folder>/`). A folder created with an [API key](#api-keys) belongs to the key, `key:<name>`. What MCP Gate puts in `sub`:
 
 | Token | `sub` | Who sees the folders |
 |-------|-------|----------------------|

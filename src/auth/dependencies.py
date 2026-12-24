@@ -11,26 +11,26 @@ from typing import Optional
 from fastapi import Depends, Request, HTTPException
 from fastapi.security import HTTPBearer
 
-from src.log import get_api_logger
-from .mcp_gate_auth import McpGateTokenVerifier
+from src.log import get_api_logger, mask_token
+from .mcp_gate_auth import FolioTokenVerifier
 
 logger = get_api_logger()
 security = HTTPBearer()
 
-_token_verifier: Optional[McpGateTokenVerifier] = None
+_token_verifier: Optional[FolioTokenVerifier] = None
 
 
-def set_token_verifier(verifier: McpGateTokenVerifier) -> None:
+def set_token_verifier(verifier) -> None:
     global _token_verifier
     _token_verifier = verifier
 
 
-def get_token_verifier() -> Optional[McpGateTokenVerifier]:
+def get_token_verifier() -> Optional[FolioTokenVerifier]:
     return _token_verifier
 
 
 async def authenticate_bearer_token(request: Request) -> dict:
-    """Verify the request's bearer token with the registered MCP Gate verifier (401 on failure)."""
+    """Verify the request's bearer token (an API key or a JWT) with the registered verifier (401 on failure)."""
     global _token_verifier
 
     if _token_verifier is None:
@@ -64,14 +64,15 @@ async def authenticate_bearer_token(request: Request) -> dict:
 
     if not result.valid:
         error_msg = result.error or "invalid_token"
-        logger.warning(f"Authentication failed: {error_msg} - {token[:8]}...")
+        # No token text: a mistyped API key would leak part of the real one.
+        logger.warning(f"Authentication failed: {error_msg} (path: {request.url.path})")
         raise HTTPException(
             status_code=401,
             detail={"error": error_msg, "error_description": f"Token validation failed: {error_msg}"},
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    logger.info(f"Token validation succeeded: {token[:8]}... (path: {request.url.path})")
+    logger.info(f"Token validation succeeded: {mask_token(token)} (path: {request.url.path})")
     # Marks this exact token as verified for the request, so the owner-key dependency
     # may claim its legacy folders (src/api/dependencies/auth.py::extract_token).
     request.state.verified_bearer = token
