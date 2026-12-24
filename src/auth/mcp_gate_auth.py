@@ -309,7 +309,9 @@ class FolioTokenVerifier:
         if name is not None:
             return TokenVerifyResult(valid=True, user_name=owner_key_for_name(name),
                                      scopes=list(self._key_scopes), api_key=name)
-        if self.jwt_verifier is None:
+        # Without an issuer, or with keys and a value that is no JWT (three dot-separated
+        # parts), the caller meant a key: say so rather than "malformed token".
+        if self.jwt_verifier is None or (self.api_keys is not None and token.count(".") != 2):
             return TokenVerifyResult(valid=False, error="not a valid API key",
                                      error_code="invalid_api_key")
         return await self.jwt_verifier.verify(token)

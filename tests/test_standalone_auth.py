@@ -526,6 +526,18 @@ def test_api_key_signs_in_to_the_console_as_admin(keys_env, tmp_path):
         cs.set_console_auth(None)
 
 
+def test_with_an_issuer_too_a_wrong_key_is_named_a_wrong_key(keys_env, keycloak, tmp_path):
+    c = _console(_config(keycloak.issuer), tmp_path)
+    try:
+        bad = _sign_in(c, "y" * 40)
+        assert bad.status_code == 401 and bad.json()["detail"]["error"] == "invalid_api_key"
+        jwt_like = _sign_in(c, "a.b.c")
+        assert jwt_like.status_code == 401 and jwt_like.json()["detail"]["error"] == "malformed_token"
+        assert _sign_in(c, keycloak.token()).status_code == 200
+    finally:
+        cs.set_console_auth(None)
+
+
 def test_replacing_or_removing_a_key_ends_its_console_sessions(keys_env, tmp_path, monkeypatch):
     c = _console(_config(""), tmp_path)
     try:

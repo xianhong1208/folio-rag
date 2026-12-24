@@ -67,8 +67,8 @@ def create_app(config: BaseModel, transport: str) -> FastAPI:
     dynamic_tools_config = getattr(auth_config, "dynamic_tools", None) if auth_config else None
     dynamic_tools_enabled = getattr(dynamic_tools_config, "enabled", False) if dynamic_tools_config else False
 
-    # FastMCP auth provider: governs the /mcp transport (offline RS256 JWT verification
-    # against MCP Gate's JWKS) and publishes /.well-known/oauth-protected-resource/mcp
+    # FastMCP auth provider: governs the /mcp transport (API keys, and offline JWT verification
+    # against the issuer's JWKS) and, with an issuer, publishes /.well-known/oauth-protected-resource/mcp
     # so OAuth-capable MCP clients can discover where to sign in. None when auth disabled.
     auth_provider = build_auth_provider(config)
 
@@ -340,6 +340,6 @@ def create_app(config: BaseModel, transport: str) -> FastAPI:
 
     auth_enabled = getattr(getattr(config, "auth", None), "enabled", False)
     if auth_enabled:
-        api_logger.info("MCP authentication: FastMCP RemoteAuthProvider on /mcp (offline RS256 JWT)")
+        api_logger.info("MCP authentication on /mcp: API keys and/or offline JWT verification (FastMCP)")
 
     return final_app
