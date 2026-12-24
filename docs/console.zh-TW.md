@@ -55,7 +55,7 @@ PDF 從 `GET /api/admin/manage/folders/{id}/files/{file_id}/download` 取得,和
 
 每個分頁的修改都會集中在底部的同一條列,按 **Apply** 才生效(**Review** 會列出每一項修改,可以個別復原)。每個設定的名稱下方只有一句說明,細節放在名稱旁的 **(i)**。
 
-- **Models** 只放模型連線,一個模型一張卡:Embedding、LLM、Contextual-prefix LLM、Reranker、Vision model 與 Speech-to-text。卡片顯示狀態(*ready*、*not set*、*inherits LLM* 或 *off*)、完整的模型名稱、provider 與端點、金鑰來源,以及 **Test**。按 **Edit** 會在卡片裡展開欄位——provider、model、endpoint、key、逾時、重試與範本;有尚未套用修改的卡片會標示出來並保持展開。重新索引的警告放在 Embedding 卡片裡。
+- **Models** 只放模型連線,一個模型一張卡:Embedding、LLM、Contextual-prefix LLM、Reranker、Vision model 與 Speech-to-text。卡片顯示狀態(*set*、*not set*、*inherits LLM* 或 *off*;*set* 只表示欄位已填好，不代表端點有回應——按 **Test** 後卡片會顯示 *reachable* 或 *unreachable*，直到下次套用設定)、完整的模型名稱、provider 與端點、金鑰來源,以及 **Test**。按 **Edit** 會在卡片裡展開欄位——provider、model、endpoint、key、逾時、重試與範本;有尚未套用修改的卡片會標示出來並保持展開。重新索引的警告放在 Embedding 卡片裡。
 - **Indexing**、**Retrieval** 與 **Speech** 放功能開關與調校:PDF 解析模式與頁數上限、contextual retrieval、各項檢索參數、reranker 的開關與門檻、[查詢改寫](how-it-works.zh-TW.md#query-rewriting)(開關、做法、判定搜尋太弱的門檻;Search Playground 的軌跡會顯示是否觸發與搜了哪些查詢),以及語音轉錄。開關打開了但對應模型沒設定時(開了 reranker 卻沒有 rerank 模型、PDF 解析選 `vision` 卻沒有視覺模型、開了轉錄卻沒有端點),會顯示 **Needs a model →**,連到 Models 分頁的那個模型。
 - 這三個分頁最上方是**流程條**:upload → parse → chunk → context → embed → search → rerank → answer。點一個階段就會打開它的設定。關掉的階段(contextual retrieval、reranker)會降下來,資料從上方繞過;沒有視覺模型時 PDF 走文字層;音訊會標示是轉錄還是拒收。流程條跟著尚未套用的修改變化,套用前就看得到效果。
 - Top K、similarity cutoff、reranker 門檻、auto-merging、鄰近 chunk 擴展、hybrid fusion、contextual retrieval 與 PDF 解析,各有一張以範例資料呈現效果的小圖與一行說明,跟著表單裡的值變化。

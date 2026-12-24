@@ -1632,6 +1632,7 @@ body:has(.savebar) .toast-wrap { bottom: auto; top: 76px; }
 .mc-status.ok { color: var(--matrix-hi); }
 .mc-status.run { color: var(--cyber); }
 .mc-status.mute { color: var(--ink-subtle); }
+.mc-status.bad { color: var(--alert-hi); }
 .mc-model { font-family: "JetBrains Mono", monospace; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; line-height: 1.45; }
 .mc-model.inherited { color: var(--ink-muted); }
 .mc-model small { font-size: 11px; color: var(--cyber); }

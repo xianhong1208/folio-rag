@@ -13,7 +13,8 @@ export const MODEL_CARDS = [
   { sec: 'rag.asr', title: 'Speech-to-text', model: 'rag.asr.model', provider: null, url: 'rag.asr.base_url', key: 'rag.asr.api_key' },
 ]
 
-// One status word per card: ready / not set / inherits LLM / off.
+// One status word per card: set / not set / inherits LLM / off. "set" only says the values are
+// filled in; nothing has called the endpoint (testedStatus says what Test found).
 //   reranker, speech-to-text: off when their switch is off
 //   contextual-prefix LLM: off when contextual retrieval is off; inherits the LLM without a model of its own
 //   vision: needs a model and an endpoint (src/config/roles.py vision_model)
@@ -21,25 +22,36 @@ export const MODEL_CARDS = [
 export function cardStatus(sec, get) {
   if (sec === 'rag.rerank') {
     if (!get('rag.rerank.enabled')) return 'off'
-    return blank(get('rag.rerank.model')) ? 'not set' : 'ready'
+    return blank(get('rag.rerank.model')) ? 'not set' : 'set'
   }
   if (sec === 'rag.asr') {
     if (!get('rag.asr.enabled')) return 'off'
-    return blank(get('rag.asr.base_url')) ? 'not set' : 'ready'
+    return blank(get('rag.asr.base_url')) ? 'not set' : 'set'
   }
   if (sec === 'rag.contextual_llm') {
     if (!get('rag.contextual_retrieval.enabled')) return 'off'
-    return blank(get('rag.contextual_llm.model')) ? 'inherits LLM' : 'ready'
+    return blank(get('rag.contextual_llm.model')) ? 'inherits LLM' : 'set'
   }
   if (sec === 'rag.parsing') {
-    return blank(get('rag.parsing.vision.model')) || blank(get('rag.parsing.vision.base_url')) ? 'not set' : 'ready'
+    return blank(get('rag.parsing.vision.model')) || blank(get('rag.parsing.vision.base_url')) ? 'not set' : 'set'
   }
   const card = MODEL_CARDS.find((c) => c.sec === sec)
-  return card && !blank(get(card.model)) ? 'ready' : 'not set'
+  return card && !blank(get(card.model)) ? 'set' : 'not set'
 }
 
 // The model line of a collapsed card. The contextual-prefix LLM without its own model names the
 // LLM it inherits.
+// The status word after Test (#103): a card that has a model to call says what the call found —
+// reachable or unreachable — instead of "set". A probe that is still running, or that reports the
+// role disabled or unset, leaves the word alone. A card with unapplied edits keeps its word: Test
+// calls the applied settings, not the edits.
+export function testedStatus(status, probe, pending) {
+  if (pending || !probe || (status !== 'set' && status !== 'inherits LLM')) return status
+  if (probe.cls === 'ok') return 'reachable'
+  if (probe.cls === 'bad') return 'unreachable'
+  return status
+}
+
 export function cardModel(sec, get) {
   const card = MODEL_CARDS.find((c) => c.sec === sec)
   const own = card ? get(card.model) : null
